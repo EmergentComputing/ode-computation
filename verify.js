@@ -1,6 +1,5 @@
 // Simulates every system in library.js with RK4 and compares to the reference function.
-// Also checks the naming convention (s_1 input, s_2 output), dimensions, and that every
-// error bound really is >= the true error along the trajectory.
+// Also checks the naming convention (s_1 input, s_2 output) and dimensions.
 // node odelib/verify.js   -> prints a table and writes odelib/TABLE.md
 const fs = require('fs');
 const path = require('path');
@@ -36,7 +35,7 @@ for (const F of LIB.functions) {
     if (v.kind === 'gen' && v.rhs(s0)[0] !== 1) problems.push(tag + ': s_1 is not time');
 
     const xs = samples(v.domain || F.domain, 7);
-    let worst = 0, Tmax = 0, bviol = 0;
+    let worst = 0, Tmax = 0;
     for (const x of xs) {
       const r = F.f(x);
       let y;
@@ -46,25 +45,23 @@ for (const F of LIB.functions) {
         let s = v.init(x), t = 0;
         for (const tt of [0.5, 1, 2, 5, 10, T].filter(z => z <= T)) {
           s = rk4(v.rhs, s, t, tt, v.dt || 0.01); t = tt;
-          if (v.bound) { const e = Math.abs(s[1] - r), b = v.bound(s); if (e > b * (1 + 1e-6) + 2e-6 * Math.max(1, Math.abs(r))) bviol = Math.max(bviol, e - b); }
         }
         y = s[1];
       }
       const e = Math.abs(y - r) / Math.max(1, Math.abs(r));
       if (!(e <= worst)) worst = e;
     }
-    if (bviol) problems.push(tag + ': bound violated by ' + bviol.toExponential(2));
     rows.push({ f: F.id, mode: v.kind, name: v.name, dim: v.dim, min: v.minDim, deg: v.deg, err: worst,
-      T: v.kind === 'lim' ? Tmax.toFixed(0) : 't = x', bound: v.bound ? 'yes' : '' });
+      T: v.kind === 'lim' ? Tmax.toFixed(0) : 't = x' });
   }
-  if (!F.gen.length) rows.push({ f: F.id, mode: 'gen', name: 'none: ' + F.noGen, dim: '', min: '', deg: '', err: null, T: '', bound: '' });
+  if (!F.gen.length) rows.push({ f: F.id, mode: 'gen', name: 'none: ' + F.noGen, dim: '', min: '', deg: '', err: null, T: '' });
 }
 
 const fmt = e => e === null ? '' : (isNaN(e) ? 'NaN' : e.toExponential(1));
 for (const r of rows) console.log([r.f.padEnd(9), r.mode, String(r.dim).padStart(2), String(r.min).padStart(2), String(r.deg).padStart(2),
-  fmt(r.err).padStart(8), String(r.T).padStart(6), r.bound.padEnd(3), r.name].join('  '));
-console.log(problems.length ? '\nPROBLEMS:\n' + problems.join('\n') : '\nall convention, dimension and bound checks passed');
+  fmt(r.err).padStart(8), String(r.T).padStart(6), r.name].join('  '));
+console.log(problems.length ? '\nPROBLEMS:\n' + problems.join('\n') : '\nall convention and dimension checks passed');
 
-const md = ['| function | mode | variant | dim | min dim | degree | max rel. error | end time | error bound |', '|---|---|---|---|---|---|---|---|---|',
-  ...rows.map(r => `| ${r.f} | ${r.mode} | ${r.name} | ${r.dim} | ${r.min} | ${r.deg} | ${fmt(r.err)} | ${r.T} | ${r.bound} |`)].join('\n');
+const md = ['| function | mode | variant | dim | min dim | degree | max rel. error | end time |', '|---|---|---|---|---|---|---|---|',
+  ...rows.map(r => `| ${r.f} | ${r.mode} | ${r.name} | ${r.dim} | ${r.min} | ${r.deg} | ${fmt(r.err)} | ${r.T} |`)].join('\n');
 fs.writeFileSync(path.join(__dirname, 'TABLE.md'), md + '\n');

@@ -9,8 +9,6 @@
 // Variant fields: name, kind, tex [[lhs, rhs]...], initTex, roles (one per variable), rhs(s) -> ds,
 //   init(x) -> s0, readout (always 1), dim, minDim (smallest form without the convention), deg,
 //   gen: t0 | lim: T(x) suggested end time, dt; optional domain, note,
-//   bound(s) -> guaranteed upper bound on |s_2 - f(x)| computed from the current state (optional),
-//   boundTex, boundNote.
 // Works as a browser <script> (window.ODELIB) and as a CommonJS module.
 
 (function () {
@@ -38,16 +36,12 @@
   const bring = x => bisect(y => y ** 5 + y - x, -3, 3);
   const lambertW = x => bisect(y => y * Math.exp(y) - x, -1, 5);
 
-  // bound for "s ~ sqrt(c)" from the residual r = c - s^2 (s >= 0):
-  // |s - sqrt c| = |r| / (s + sqrt c)  <=  min(sqrt|r|, |r| / s)
-  const sqrtBound = (c, s) => { const r = Math.abs(c - s * s); return s > 0 ? Math.min(Math.sqrt(r), r / s) : Math.sqrt(r); };
-  const SQRT_BOUND_TEX = '\\min\\!\\big(\\sqrt{|r|},\\ |r|/s_2\\big)';
 
   // ---------- generation -> limit (time compression) ----------
   // Gen variables (t, y, internals). Limit variables: s_1 = x, s_2 = y, s_3 = clock c with c(0) = x - t0,
   // [s_4 = internal time tau, only if the gen field uses t], then the gen internals.
   // Every gen derivative is multiplied by c; since int_0^inf c dt = x - t0, tau runs from t0 to x.
-  function clockify(g, lip) {
+  function clockify(g) {
     const t0 = g.t0 || 0, uT = !!g.usesT, shift = uT ? 2 : 1;
     const ren = str => str.replace(/s_(\d+)/g, (_, k) => { k = +k; return 's_' + (k === 1 ? 4 : k === 2 ? 2 : k + shift); });
     const mul = r => r === '1' ? 's_3' : 's_3\\,\\big(' + ren(r) + '\\big)';
@@ -70,11 +64,6 @@
       T: x => 25 + Math.log(1 + Math.abs(x - t0)), dt: 0.01, domain: g.domain,
       note: 'Any generation system becomes a limit system: the clock s_3 starts with a time budget x - t0 and spends it exponentially fast, so the generation runs to exactly t = x and stops.',
     };
-    if (lip) {
-      v.bound = s => lip * Math.abs(s[2]);
-      v.boundTex = 'L\\,|s_3|,\\ L = ' + (+lip.toPrecision(3));
-      v.boundNote = 'The internal clock still has |s_3| time units to run; the output can move at most L (the largest |f\'| on the domain) per unit.';
-    }
     return v;
   }
 
@@ -105,7 +94,7 @@
   {
     const g = gen({ name: 'linear', tex: [['\\dot s_2', 's_2']], roles: ['output: e^t'], init0: [1],
       rhs: s => [s[1]], minDim: 1, deg: 1 });
-    add({ id: 'exp', name: 'exponential', texF: 'e^{x}', f: Math.exp, domain: [[-3, 3]], gen: [g], lim: [clockify(g, Math.exp(3))],
+    add({ id: 'exp', name: 'exponential', texF: 'e^{x}', f: Math.exp, domain: [[-3, 3]], gen: [g], lim: [clockify(g)],
       note: 'No natural attractor computes e^x; the limit form is the clocked generation.' });
   }
 
@@ -113,7 +102,7 @@
   {
     const g = gen({ name: 'harmonic oscillator', tex: [['\\dot s_2', 's_3'], ['\\dot s_3', '-s_2']], roles: ['output: sin t', 'cos t'],
       init0: [0, 1], rhs: s => [s[2], -s[1]], minDim: 2, deg: 1 });
-    add({ id: 'sin', name: 'sine', texF: '\\sin x', f: Math.sin, domain: [[-6, 6]], gen: [g], lim: [clockify(g, 1)],
+    add({ id: 'sin', name: 'sine', texF: '\\sin x', f: Math.sin, domain: [[-6, 6]], gen: [g], lim: [clockify(g)],
       note: 'sin has no implicit equation with a unique root, so the natural limit form is the clock.' });
   }
 
@@ -121,7 +110,7 @@
   {
     const g = gen({ name: 'logistic', tex: [['\\dot s_2', '1 - s_2^2']], roles: ['output: tanh t'], init0: [0],
       rhs: s => [1 - s[1] * s[1]], minDim: 1, deg: 2 });
-    add({ id: 'tanh', name: 'hyperbolic tangent', texF: '\\tanh x', f: Math.tanh, domain: [[-3, 3]], gen: [g], lim: [clockify(g, 1)] });
+    add({ id: 'tanh', name: 'hyperbolic tangent', texF: '\\tanh x', f: Math.tanh, domain: [[-3, 3]], gen: [g], lim: [clockify(g)] });
   }
 
   // erf
@@ -130,7 +119,7 @@
       roles: ['output: erf t', 'e^{-t^2}'], init0: [0, 1], usesT: true,
       rhs: s => [(2 / SQPI) * s[2], -2 * s[0] * s[2]], minDim: 3, deg: 2,
       note: 'The field needs t itself (in e^{-t^2}), so s_1 = t is used, not just a label.' });
-    add({ id: 'erf', name: 'error function', texF: '\\operatorname{erf} x', f: erf, domain: [[-3, 3]], gen: [g], lim: [clockify(g, 2 / SQPI)] });
+    add({ id: 'erf', name: 'error function', texF: '\\operatorname{erf} x', f: erf, domain: [[-3, 3]], gen: [g], lim: [clockify(g)] });
   }
 
   // arctan
@@ -138,7 +127,7 @@
     const g = gen({ name: 'integral of 1/(1+t^2)', tex: [['\\dot s_2', 's_3'], ['\\dot s_3', '-2 s_1 s_3^2']],
       roles: ['output: arctan t', '1/(1+t^2)'], init0: [0, 1], usesT: true,
       rhs: s => [s[2], -2 * s[0] * s[2] * s[2]], minDim: 3, deg: 3 });
-    add({ id: 'atan', name: 'arctangent', texF: '\\arctan x', f: Math.atan, domain: [[-5, 5]], gen: [g], lim: [clockify(g, 1)] });
+    add({ id: 'atan', name: 'arctangent', texF: '\\arctan x', f: Math.atan, domain: [[-5, 5]], gen: [g], lim: [clockify(g)] });
   }
 
   // 1/(1+x)
@@ -147,11 +136,9 @@
       rhs: s => [-s[1] * s[1]], minDim: 1, deg: 2 });
     const l = lim({ name: 'linear relaxation', tex: [['\\dot s_2', '1 - s_2 - s_1 s_2']], roles: ['output'],
       initTex: 's(0) = (x,\\ 0)', rhs: s => [1 - s[1] - s[0] * s[1]], init: x => [x, 0], dim: 2, minDim: 2, deg: 2,
-      T: x => 25 / (1 + x), note: 'Equilibrium s_2 = 1/(1+x), rate 1+x.',
-      bound: s => Math.abs(1 - (1 + s[0]) * s[1]) / (1 + s[0]), boundTex: '|1 - (1+s_1) s_2| \\,/\\, (1+s_1)',
-      boundNote: 'Exact: the residual divided by the slope.' });
+      T: x => 25 / (1 + x), note: 'Equilibrium s_2 = 1/(1+x), rate 1+x.' });
     add({ id: 'inv1p', name: 'shifted reciprocal', texF: '\\frac{1}{1+x}', f: x => 1 / (1 + x), domain: [[-0.8, 5]], gen: [g],
-      lim: [l, clockify(g, 25)] });
+      lim: [l, clockify(g)] });
   }
 
   // 1/x
@@ -159,20 +146,18 @@
     const g = gen({ name: 'quadratic decay from t0 = 1', t0: 1, tex: [['\\dot s_2', '-s_2^2']], roles: ['output: 1/t'], init0: [1],
       rhs: s => [-s[1] * s[1]], minDim: 1, deg: 2, domain: [[0.1, 4]],
       note: 'Starts at t0 = 1 because 1/t is singular at 0. One branch only (x > 0).' });
-    const bound = s => Math.abs(1 - s[0] * s[1]) / Math.abs(s[0]);
-    const bx = { bound, boundTex: '|1 - s_1 s_2| \\,/\\, |s_1|', boundNote: 'Exact: the residual divided by the slope.' };
     const logi = lim({ name: 'logistic (continuous Newton)', tex: [['\\dot s_2', 's_2\\,(1 - s_1 s_2)']], roles: ['output'],
       initTex: 's(0) = (x,\\ x)', rhs: s => [s[1] * (1 - s[0] * s[1])], init: x => [x, x], dim: 2, minDim: 2, deg: 3,
-      T: x => 25 + 2 * Math.log(1 + 1 / Math.abs(x)), ...bx,
+      T: x => 25 + 2 * Math.log(1 + 1 / Math.abs(x)),
       note: 'Rate 1 for every x. Starting at s_2 = x puts it on the right side of the unstable s_2 = 0. Euler with step 1 is Newton: s <- s(2 - x s).' });
     const grad = lim({ name: 'gradient flow', tex: [['\\dot s_2', 's_1\\,(1 - s_1 s_2)']], roles: ['output'],
       initTex: 's(0) = (x,\\ 0)', rhs: s => [s[0] * (1 - s[0] * s[1])], init: x => [x, 0], dim: 2, minDim: 2, deg: 3,
-      T: x => 25 / (x * x), ...bx, note: 'Descent on (1 - x s)^2 / 2. Both signs, rate x^2.' });
+      T: x => 25 / (x * x), note: 'Descent on (1 - x s)^2 / 2. Both signs, rate x^2.' });
     const lin = lim({ name: 'linear relaxation', tex: [['\\dot s_2', '1 - s_1 s_2']], roles: ['output'],
       initTex: 's(0) = (x,\\ 0)', rhs: s => [1 - s[0] * s[1]], init: x => [x, 0], dim: 2, minDim: 2, deg: 2,
-      T: x => 25 / x, domain: [[0.1, 4]], ...bx, note: 'Rate x: slow near 0, unstable for x < 0.' });
+      T: x => 25 / x, domain: [[0.1, 4]], note: 'Rate x: slow near 0, unstable for x < 0.' });
     add({ id: 'inv', name: 'reciprocal', texF: '\\frac{1}{x}', f: x => 1 / x, domain: [[-4, -0.1], [0.1, 4]],
-      gen: [g], lim: [logi, grad, lin, clockify(g, 100)], note: 'No mode reaches x = 0: there is no finite value there.' });
+      gen: [g], lim: [logi, grad, lin, clockify(g)], note: 'No mode reaches x = 0: there is no finite value there.' });
   }
 
   // sqrt(x)
@@ -180,21 +165,19 @@
     const g = gen({ name: 'from t0 = 1', t0: 1, tex: [['\\dot s_2', '\\tfrac12 s_3'], ['\\dot s_3', '-\\tfrac12 s_3^3']],
       roles: ['output: sqrt t', '1/sqrt t'], init0: [1, 1], rhs: s => [0.5 * s[2], -0.5 * s[2] ** 3], minDim: 2, deg: 3,
       domain: [[0.05, 4]], note: 's_3 = 1/sqrt(t) is singular at t = 0, so it cannot reach x = 0.' });
-    const bx = { bound: s => sqrtBound(s[0], s[1]), boundTex: SQRT_BOUND_TEX + ',\\ r = s_1 - s_2^2',
-      boundNote: 'From the residual: |s - sqrt x| = |r| / (s + sqrt x).' };
     const quad = lim({ name: 'quadratic (Newton x 2s)', tex: [['\\dot s_2', 's_1 - s_2^2']], roles: ['output'],
       initTex: 's(0) = (x,\\ 0)', rhs: s => [s[0] - s[1] * s[1]], init: x => [x, 0], dim: 2, minDim: 2, deg: 2,
-      T: x => Math.min(400, 5 + 15 / Math.sqrt(x)), ...bx, note: 's_2(t) = sqrt(x) tanh(sqrt(x) t). Rate 2 sqrt(x).' });
+      T: x => Math.min(400, 5 + 15 / Math.sqrt(x)), note: 's_2(t) = sqrt(x) tanh(sqrt(x) t). Rate 2 sqrt(x).' });
     const newt = lim({ name: 'Newton + inner reciprocal', tex: [['\\dot s_2', '-(s_2^2 - s_1)\\, s_3'], ['\\dot s_3', 'k\\, s_3\\,(1 - 2 s_2 s_3)']],
       roles: ['output', 'inner solver: tracks 1/(2 s_2)'], initTex: 's(0) = (x,\\ 1,\\ \\tfrac12),\\ k = 10',
       rhs: s => [-(s[1] * s[1] - s[0]) * s[2], 10 * s[2] * (1 - 2 * s[1] * s[2])], init: x => [x, 1, 0.5], dim: 3, minDim: 3, deg: 3,
-      T: () => 30, dt: 0.005, ...bx,
+      T: () => 30, dt: 0.005,
       note: 's_3 is a fast logistic solver for 1/(2 s_2), so s_2 follows the Newton flow s\' = -(s^2 - x)/(2s): rate about 1 for every x.' });
     const grad = lim({ name: 'gradient (Newton x 2s^2)', tex: [['\\dot s_2', 's_2\\,(s_1 - s_2^2)']], roles: ['output'],
       initTex: 's(0) = (x,\\ 1)', rhs: s => [s[1] * (s[0] - s[1] * s[1])], init: x => [x, 1], dim: 2, minDim: 2, deg: 3,
-      T: x => Math.min(2000, 5 + 15 / x), ...bx, note: 'Descent on (s^2 - x)^2 / 4. Rate 2x.' });
+      T: x => Math.min(2000, 5 + 15 / x), note: 'Descent on (s^2 - x)^2 / 4. Rate 2x.' });
     add({ id: 'sqrt', name: 'square root', texF: '\\sqrt{x}', f: Math.sqrt, domain: [[0, 4]], gen: [g],
-      lim: [newt, quad, grad, clockify(g, 1 / (2 * Math.sqrt(0.05)))],
+      lim: [newt, quad, grad, clockify(g)],
       note: 'Newton, quadratic and gradient trace the same trajectory at different clock speeds.' });
   }
 
@@ -204,10 +187,9 @@
       roles: ['output: sqrt(1+t)', '1/sqrt(1+t)'], init0: [1, 1], rhs: s => [0.5 * s[2], -0.5 * s[2] ** 3], minDim: 2, deg: 3 });
     const l = lim({ name: 'video system', tex: [['\\dot s_2', '1 + s_1 - s_2^2']], roles: ['output'], initTex: 's(0) = (x,\\ x)',
       rhs: s => [1 + s[0] - s[1] * s[1]], init: x => [x, x], dim: 2, minDim: 2, deg: 2, T: () => 25,
-      bound: s => sqrtBound(1 + s[0], s[1]), boundTex: SQRT_BOUND_TEX + ',\\ r = 1 + s_1 - s_2^2',
-      boundNote: 'Valid once s_2 > 0.', note: 'Needs s_2(0) > -sqrt(1+x).' });
+      note: 'Needs s_2(0) > -sqrt(1+x).' });
     add({ id: 'sqrt1p', name: 'square root of 1+x', texF: '\\sqrt{1+x}', f: x => Math.sqrt(1 + x), domain: [[-0.5, 8]], gen: [g],
-      lim: [l, clockify(g, 1 / (2 * Math.sqrt(0.5)))] });
+      lim: [l, clockify(g)] });
   }
 
   // ln x
@@ -218,10 +200,8 @@
       roles: ['output', 'e^{-s_2}, carried exactly'], initTex: 's(0) = (x,\\ 0,\\ 1)',
       rhs: s => [s[0] * s[2] - 1, s[2] * (1 - s[0] * s[2])], init: x => [x, 0, 1], dim: 3, minDim: 3, deg: 3,
       T: x => 30 + 2 * Math.abs(Math.log(x)),
-      bound: s => Math.abs(Math.log(s[0] * s[2])), boundTex: '|\\ln(s_1 s_3)|',
-      boundNote: 'Since s_3 = e^{-s_2} exactly, s_2 - ln x = -ln(x s_3).',
       note: 'Newton flow y\' = x e^{-y} - 1 with s_3 = e^{-y} carried along (s_3(0) = e^0). The residual e^y - x decays like e^{-t}.' });
-    add({ id: 'ln', name: 'natural logarithm', texF: '\\ln x', f: Math.log, domain: [[0.05, 10]], gen: [g], lim: [l, clockify(g, 20)] });
+    add({ id: 'ln', name: 'natural logarithm', texF: '\\ln x', f: Math.log, domain: [[0.05, 10]], gen: [g], lim: [l, clockify(g)] });
   }
 
   // y^5 + y = x
@@ -231,10 +211,8 @@
     const l = lim({ name: 'relaxation on the equation', tex: [['\\dot s_2', 's_1 - s_2^5 - s_2']], roles: ['output'],
       initTex: 's(0) = (x,\\ 0)', rhs: s => [s[0] - s[1] ** 5 - s[1]], init: x => [x, 0], dim: 2, minDim: 2, deg: 5,
       T: () => 25, dt: 0.005,
-      bound: s => Math.abs(s[0] - s[1] ** 5 - s[1]), boundTex: '|s_1 - s_2^5 - s_2|',
-      boundNote: 'y^5 + y has slope at least 1, so the error is at most the residual.',
       note: 'The defining equation as a flow. Rate 5y^4 + 1 >= 1.' });
-    add({ id: 'bring', name: 'Bring radical', texF: 'y:\\ y^5 + y = x', f: bring, domain: [[-10, 10]], gen: [g], lim: [l, clockify(g, 1)],
+    add({ id: 'bring', name: 'Bring radical', texF: 'y:\\ y^5 + y = x', f: bring, domain: [[-10, 10]], gen: [g], lim: [l, clockify(g)],
       note: 'No formula in radicals exists; the limit form is just the equation.' });
   }
 
@@ -246,8 +224,8 @@
     const l = lim({ name: 'Newton x (1+y)', tex: [['\\dot s_2', 's_1 s_3 - s_2'], ['\\dot s_3', '-s_3\\,(s_1 s_3 - s_2)']],
       roles: ['output', 'e^{-s_2}, carried exactly'], initTex: 's(0) = (x,\\ 0,\\ 1)',
       rhs: s => { const d = s[0] * s[2] - s[1]; return [d, -s[2] * d]; }, init: x => [x, 0, 1], dim: 3, minDim: 3, deg: 3, T: () => 40,
-      note: 'Equilibrium s_2 = x e^{-s_2}, i.e. s_2 e^{s_2} = x. Rate 1 + s_2. No simple bound: the slope of y e^y vanishes at y = -1.' });
-    add({ id: 'lambertw', name: 'Lambert W', texF: 'W(x):\\ W e^{W} = x', f: lambertW, domain: [[-0.3, 6]], gen: [g], lim: [l, clockify(g, 3.2)] });
+      note: 'Equilibrium s_2 = x e^{-s_2}, i.e. s_2 e^{s_2} = x. Rate 1 + s_2.' });
+    add({ id: 'lambertw', name: 'Lambert W', texF: 'W(x):\\ W e^{W} = x', f: lambertW, domain: [[-0.3, 6]], gen: [g], lim: [l, clockify(g)] });
   }
 
   // |x|
@@ -255,7 +233,6 @@
     const l = lim({ name: 'quadratic', tex: [['\\dot s_2', 's_1^2 - s_2^2']], roles: ['output'], initTex: 's(0) = (x,\\ 0)',
       rhs: s => [s[0] * s[0] - s[1] * s[1]], init: x => [x, 0], dim: 2, minDim: 2, deg: 2,
       T: x => Math.min(400, 5 + 15 / Math.abs(x)),
-      bound: s => sqrtBound(s[0] * s[0], s[1]), boundTex: SQRT_BOUND_TEX + ',\\ r = s_1^2 - s_2^2',
       note: 's_2(t) = |x| tanh(|x| t). ReLU is (s_1 + s_2)/2.' });
     add({ id: 'abs', name: 'absolute value', texF: '|x|', f: Math.abs, domain: [[-2, 2]], gen: [], lim: [l],
       noGen: 'Generated functions are analytic; |x| is not analytic at 0.' });
@@ -266,8 +243,6 @@
     const l = lim({ name: 'bistable', tex: [['\\dot s_2', 's_2 - s_2^3']], roles: ['output'], initTex: 's(0) = (x,\\ x)',
       rhs: s => [s[1] - s[1] ** 3], init: x => [x, x], dim: 2, minDim: 1, deg: 3,
       T: x => Math.min(60, 20 + Math.log(1 / Math.abs(x))),
-      bound: s => Math.abs(1 - Math.abs(s[1])), boundTex: '\\big|1 - |s_2|\\big|',
-      boundNote: 'The sign of s_2 never changes, so only the distance to +-1 is left.',
       note: 'Two attractors, two basins. s_1 is not used by the field: the input lives in the starting point of s_2. Time grows like log(1/|x|) near 0.' });
     add({ id: 'sign', name: 'sign', texF: '\\operatorname{sign} x', f: Math.sign, domain: [[-1, 1]], gen: [], lim: [l],
       noGen: 'Not continuous, so not analytic.' });
@@ -282,13 +257,6 @@
       initTex: 's(0) = (x,\\ 0,\\ 1,\\ e^{-1},\\ 1,\\ e^{-1})',
       rhs: s => { const [x, , r, q, E, h] = s; return [q + h, -r * r, q * ((x - 1) * r - 1), -E, h * (E - x)]; },
       init: x => [x, 0, 1, E1, 1, E1], dim: 6, minDim: 6, deg: 3, T: x => 10 + 40 / Math.min(x, 1), dt: 0.02,
-      bound: s => {
-        const [x, , r, q, E, h] = s, tailH = h * Math.exp(E) / x;
-        const tailQ = x <= 1 ? q : ((x - 1) * r < 1 ? q / (1 - (x - 1) * r) : Infinity);
-        return tailH + tailQ;
-      },
-      boundTex: '\\tfrac{s_6\\, e^{s_5}}{s_1} + \\tfrac{s_4}{1 - (s_1 - 1)^+ s_3}',
-      boundNote: 'The integral still to come: the h-tail is at most e^{-xt}/x = h e^{s_5}/x, and the incomplete-Gamma tail is at most q/(1 - (x-1)/tau).',
       note: 's_4 covers tau in [1, inf) with tau = 1 + t; s_6 covers (0, 1] with tau = e^{-t}. Both decay, so nothing is stiff.' });
     add({ id: 'gamma', name: 'Gamma', texF: '\\Gamma(x)', f: gamma, domain: [[0.3, 5]], gen: [], lim: [l],
       noGen: 'Hoelder (1887): Gamma satisfies no algebraic differential equation, so no finite polynomial ODE generates it.' });

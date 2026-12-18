@@ -39,8 +39,6 @@
   #vars td.role { color:#c9c6be; }
   #vars input { accent-color: var(--blue); }
   #vars svg { display:block; }
-  #bound { font-size:13px; overflow-x:auto; }
-  #bound .bn { color:var(--dim); font-size:12.5px; }
   #note { font-size:13px; color:#c9c6be; border-left:2px solid var(--line); padding-left:10px; margin-top:12px; }
   #nogen { font-size:12.5px; color:var(--orange); margin-top:4px; }
   main { display:grid; grid-template-rows: auto minmax(420px, 1fr) auto auto; min-width:0; min-height:0; height:100vh; overflow-y:auto; }
@@ -89,7 +87,6 @@
   <div id="meta"></div>
   <h3>Variables</h3>
   <table id="vars"></table>
-  <div id="boundwrap"><h3>Error bound</h3><div id="bound"></div></div>
   <div id="note"></div>
 </aside>
 <main>
@@ -133,16 +130,6 @@
       <h4>Reading the time view</h4>
       <p>The chosen variables against \(t\). Colour says which input \(x\), dash pattern says which variable. In limit mode the lower panel is the error \(|s_2(t) - f(x)|\) on a log scale: a straight line means exponential convergence and its slope is the rate. Time can be shown on a log axis to see both the start and the long tail.</p>
 
-      <h4>Error bounds: does the system know how close it is?</h4>
-      <p>For many systems a guaranteed bound on \(|s_2 - f(x)|\) can be computed from the current state alone, drawn dashed in the error panel. That gives a stopping rule: stop when the bound drops below \(\varepsilon\).</p>
-      <ul>
-        <li>Implicit functions: if \(y\) solves \(g(x, y) = 0\) and \(|\partial g/\partial y| \ge m\), then \(|s_2 - f(x)| \le |g(x, s_2)|/m\). For \(y^5 + y = x\), \(m = 1\), so the bound is the residual itself.</li>
-        <li>Square roots: \(|s - \sqrt c| = |c - s^2|/(s + \sqrt c)\).</li>
-        <li>Clocked systems: the clock still holds \(|s_3|\) units of time, and the output moves at most \(L = \max|f'|\) per unit.</li>
-        <li>\(\Gamma\): the part of the integral still to come.</li>
-      </ul>
-      <p>The bound is a function of the state, not a new variable. It could be made one: any polynomial of the state is itself the solution of a polynomial ODE (differentiate it along the flow), but divisions would need helper variables. In the theory, computability needs exactly this kind of guarantee: a known time after which the output is within \(\varepsilon\).</p>
-
       <h4>From generation to limit, for one variable</h4>
       <p>Take any generation system and add a clock \(s_3\) with \(\dot s_3 = -s_3\), \(s_3(0) = x - t_0\). Multiply every equation of the generation system by \(s_3\). Since \(\int_0^\infty s_3\,dt = x - t_0\), the internal time slides from \(t_0\) to \(x\) and stops, so \(s_2\) settles at the generated value. It costs one variable and one degree. So the limit mode is never much bigger, while the converse fails (\(\Gamma\), \(|x|\), sign).</p>
 
@@ -168,7 +155,6 @@
     <label class="lim-only">t max <input id="tmax" type="number" value="30" min="1" max="5000" style="width:72px"></label>
     <label class="lim-only"><input id="logt" type="checkbox" checked> log time</label>
     <label class="lim-only"><input id="field" type="checkbox" checked> field</label>
-    <label class="lim-only"><input id="showb" type="checkbox" checked> error bound</label>
     <span class="hint">click the plot to add an x, right-click to remove the nearest</span>
   </div>
   <div id="tblwrap"><table id="tbl"></table></div>
@@ -185,7 +171,7 @@ const STOPS = ['#5b8def', '#58c4dd', '#7fd1ae', '#f4d35e', '#fc8b6e'].map(h => [
 const K = 400;
 const MATH = 'italic 15px "Cambria Math", "Latin Modern Math", "Times New Roman", serif';
 
-const st = { F: FS[0], mode: 'lim', vi: 0, view: 'flow', xs: [], N: 60, tmax: 30, logt: true, field: true, showb: true,
+const st = { F: FS[0], mode: 'lim', vi: 0, view: 'flow', xs: [], N: 60, tmax: 30, logt: true, field: true,
              show: new Set([1]), axis: 1, u: 0, playing: false, speed: 1 };
 let D = null;
 
@@ -241,11 +227,7 @@ function compute() {
       for (let k = 1; k <= K; k++) { s = stepTo(v.rhs, s, ts[k - 1], ts[k], v.dt || 0.01); out.set(s, k * n); }
       return out;
     };
-    const U = st.xs.map(x => {
-      const tr = sim(x), b = new Float64Array(K + 1);
-      for (let k = 0; k <= K; k++) b[k] = v.bound ? v.bound(Array.from(tr.subarray(k * n, k * n + n))) : NaN;
-      return { x, tr, b };
-    });
+    const U = st.xs.map(x => ({ x, tr: sim(x) }));
     D = { kind: 'lim', ts, P: P.map(x => ({ x, tr: sim(x) })), U };
   } else {
     const t0 = v.t0 || 0;
@@ -439,15 +421,12 @@ function draw() {
       ctx.restore();
       legend(F1, shown.map(q => [vname(q) + ' ' + shortRole(v.roles[q]), C.text, dashOf(q)]));
       clip(F2);
-      const useB = st.showb && v.bound;
       for (const p of D.U) {
-        const fx = st.F.f(p.x), pts = [], bp = [];
-        for (let k = 0; k <= kf; k++) { pts.push([F2.X(D.ts[k]), F2.Y(Math.abs(p.tr[k * n + 1] - fx))]); if (useB) bp.push([F2.X(D.ts[k]), F2.Y(p.b[k])]); }
+        const fx = st.F.f(p.x), pts = [];
+        for (let k = 0; k <= kf; k++) pts.push([F2.X(D.ts[k]), F2.Y(Math.abs(p.tr[k * n + 1] - fx))]);
         poly(pts, colorX(p.x), 1.6);
-        if (useB) { ctx.globalAlpha = 0.8; poly(bp, colorX(p.x), 1.2, [5, 4]); ctx.globalAlpha = 1; }
       }
       ctx.restore();
-      legend(F2, [['true error', C.text], ...(useB ? [['bound from the state', C.text, [5, 4]]] : [])]);
     }
   } else {
     const tr = st.u * D.Tg, t0 = D.t0, tHi = t0 + tr, tLo = t0 - tr;
@@ -489,14 +468,14 @@ function draw() {
 
 function table() {
   if (!D) return;
-  const v = V(), n = v.dim, d = vdom(), lim = D.kind === 'lim', useB = lim && v.bound;
-  let h = '<tr><th></th><th>x</th><th>' + (lim ? 's₂(t)' : 's₂ at t = x') + '</th><th>f(x)</th><th>|error|</th>' + (useB ? '<th>bound</th>' : '') + '<th></th></tr>';
+  const v = V(), n = v.dim, d = vdom(), lim = D.kind === 'lim';
+  let h = '<tr><th></th><th>x</th><th>' + (lim ? 's₂(t)' : 's₂ at t = x') + '</th><th>f(x)</th><th>|error|</th><th></th></tr>';
   for (const p of D.U) {
-    const fx = st.F.f(p.x); let y, b = null;
-    if (lim) { const kf = st.u * K; y = interp(p.tr, kf, n)[1]; if (useB) b = v.bound(interp(p.tr, kf, n)); }
+    const fx = st.F.f(p.x); let y;
+    if (lim) { const kf = st.u * K; y = interp(p.tr, kf, n)[1]; }
     else y = Math.abs(p.x - D.t0) <= st.u * D.Tg + 1e-12 ? p.y : null;
     h += `<tr><td class="sw"><span style="background:${colorX(p.x)}"></span></td><td>${fmt(p.x)}</td><td>${fmt(y)}</td><td>${fmt(fx)}</td>`
-      + `<td>${y == null ? '—' : fmtE(Math.abs(y - fx))}</td>${useB ? `<td>${fmtE(b)}</td>` : ''}`
+      + `<td>${y == null ? '—' : fmtE(Math.abs(y - fx))}</td>`
       + `<td style="color:${C.orange};text-align:left">${inDom(d, p.x) ? '' : 'outside this variant\'s domain'}</td></tr>`;
   }
   $('tbl').innerHTML = D.U.length ? h : '';
@@ -554,11 +533,8 @@ function afterVariant() {
   $('meta').innerHTML = `<b>${v.dim}</b> variables (smallest form ${v.minDim}) · degree <b>${v.deg}</b> · domain ${d.map(([a, b]) => `[${a}, ${b}]`).join(' ∪ ')}`
     + (st.mode === 'gen' ? ` · starts at t₀ = ${v.t0 || 0}` : '');
   buildVars();
-  $('boundwrap').style.display = st.mode === 'lim' ? '' : 'none';
-  $('bound').innerHTML = v.bound ? `\\(|s_2 - f(x)| \\le ${v.boundTex}\\)` + (v.boundNote ? `<div class="bn">${v.boundNote}</div>` : '')
-    : '<div class="bn">No bound computable from the state is given for this variant.</div>';
   $('note').textContent = [v.note, F.note].filter(Boolean).join(' ');
-  typeset($('ftitle')); typeset($('sys')); typeset($('bound'));
+  typeset($('ftitle')); typeset($('sys'));
   document.querySelectorAll('.lim-only').forEach(e => e.style.display = st.mode === 'lim' ? '' : 'none');
   st.tmax = defaultTmax(); $('tmax').value = st.tmax;
   st.logt = st.tmax > 20; $('logt').checked = st.logt;
@@ -590,7 +566,6 @@ $('np').onchange = e => { st.N = clamp(Math.round(+e.target.value || 0), 0, 300)
 $('tmax').onchange = e => { st.tmax = clamp(+e.target.value || 30, 1, 5000); e.target.value = st.tmax; recompute(); };
 $('logt').onchange = e => { st.logt = e.target.checked; recompute(); };
 $('field').onchange = e => { st.field = e.target.checked; draw(); };
-$('showb').onchange = e => { st.showb = e.target.checked; draw(); };
 $('speed').onchange = e => st.speed = +e.target.value;
 $('slider').oninput = e => { st.u = e.target.value / 1000; st.playing = false; $('play').textContent = 'play'; draw(); };
 
