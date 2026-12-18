@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Computing with flows</title>
+<script>window.MathJax = { svg: { fontCache: 'global' }, startup: { typeset: false } };</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+<script src="library.js"></script>
+<style>
+  :root { --bg:#0b0c10; --panel:#12141a; --line:#23262e; --text:#ece9e1; --dim:#80858e; --blue:#58c4dd; --yellow:#f4d35e; --orange:#fc8b6e; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:14px/1.45 system-ui, "Segoe UI", sans-serif; }
+  body { display:grid; grid-template-columns: 360px 1fr; }
+  aside { background:var(--panel); border-right:1px solid var(--line); overflow-y:auto; padding:18px 18px 30px; }
+  h1 { font-size:19px; font-weight:600; margin:0 0 2px; }
+  .sub { color:var(--dim); margin:0 0 14px; font-size:13px; }
+  #funcs { display:grid; grid-template-columns: 1fr 1fr; gap:6px; margin-bottom:16px; }
+  #funcs button { text-align:left; padding:6px 8px; min-height:44px; }
+  #funcs button small { display:block; color:var(--dim); font-size:11px; }
+  button, select, input { background:#1a1d25; color:var(--text); border:1px solid var(--line); border-radius:6px; font:inherit; }
+  button { cursor:pointer; padding:5px 10px; }
+  button:hover:not(:disabled) { border-color:#3a3f4b; }
+  button.on { border-color:var(--blue); background:#17303a; }
+  button:disabled { opacity:.35; cursor:not-allowed; }
+  input[type=number], input[type=text] { padding:5px 7px; }
+  select { padding:5px 7px; width:100%; }
+  .tabs { display:flex; gap:6px; margin:10px 0 8px; }
+  .tabs button { flex:1; }
+  #ftitle { font-size:18px; margin-top:4px; }
+  #sys { margin:12px 0 6px; overflow-x:auto; }
+  #sys .row { margin:6px 0; }
+  #meta { color:var(--dim); font-size:13px; margin:8px 0; }
+  #meta b { color:var(--text); font-weight:600; }
+  h3 { font-size:12px; font-weight:600; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; margin:16px 0 6px; }
+  #vars { width:100%; border-collapse:collapse; font-size:13px; }
+  #vars td { padding:3px 4px; vertical-align:middle; }
+  #vars th { font-weight:500; color:var(--dim); font-size:11.5px; text-align:left; padding:0 4px 3px; }
+  #vars td.nm { font-family:"Cambria Math", "Times New Roman", serif; font-style:italic; font-size:15px; white-space:nowrap; }
+  #vars td.role { color:#c9c6be; }
+  #vars input { accent-color: var(--blue); }
+  #vars svg { display:block; }
+  #bound { font-size:13px; overflow-x:auto; }
+  #bound .bn { color:var(--dim); font-size:12.5px; }
+  #note { font-size:13px; color:#c9c6be; border-left:2px solid var(--line); padding-left:10px; margin-top:12px; }
+  #nogen { font-size:12.5px; color:var(--orange); margin-top:4px; }
+  main { display:grid; grid-template-rows: auto minmax(420px, 1fr) auto auto; min-width:0; min-height:0; height:100vh; overflow-y:auto; }
+  @media (max-width: 1100px) { body { grid-template-columns: 300px 1fr; } #funcs { grid-template-columns: 1fr; } #funcs button { min-height:0; } }
+  #bar, #controls { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:10px 16px; border-bottom:1px solid var(--line); }
+  #controls { border-top:1px solid var(--line); border-bottom:none; }
+  #bar .tabs { margin:0; }
+  #bar .tabs button { flex:none; }
+  #slider { flex:1; min-width:160px; accent-color: var(--blue); }
+  #tlabel { font-variant-numeric: tabular-nums; min-width:120px; color:var(--dim); }
+  #wrap { position:relative; min-height:0; }
+  canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  label { color:var(--dim); display:flex; gap:5px; align-items:center; }
+  #xs { width:260px; }
+  .hint { color:var(--dim); font-size:12px; }
+  #tblwrap { max-height:170px; overflow-y:auto; padding:0 16px 12px; }
+  table#tbl { border-collapse:collapse; font-variant-numeric: tabular-nums; font-size:13px; }
+  #tbl th, #tbl td { padding:3px 14px 3px 0; text-align:right; }
+  #tbl th { color:var(--dim); font-weight:500; position:sticky; top:0; background:var(--bg); }
+  #tbl td.sw { padding-right:6px; }
+  #tbl td.sw span { display:inline-block; width:10px; height:10px; border-radius:50%; }
+  #explain { position:absolute; inset:0; overflow-y:auto; background:var(--bg); padding:26px 40px 60px; display:none; }
+  #explain article { max-width:780px; }
+  #explain h2 { font-size:22px; font-weight:600; margin:0 0 6px; }
+  #explain h4 { font-size:16px; font-weight:600; margin:28px 0 6px; color:var(--blue); }
+  #explain p, #explain li { color:#d6d3cb; font-size:14.5px; line-height:1.6; }
+  #explain .lead { color:var(--dim); }
+  #explain code { background:#1a1d25; padding:1px 5px; border-radius:4px; }
+  body.explaining #controls, body.explaining #tblwrap { display:none; }
+  body.explaining #explain { display:block; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Computing with flows</h1>
+  <p class="sub">Polynomial ODEs that compute y = f(x). Generation: read at t = x. Limit: x is the initial state, y is where it settles.</p>
+  <div id="funcs"></div>
+  <div id="ftitle"></div>
+  <div class="tabs" id="modeTabs">
+    <button data-m="gen">generation</button>
+    <button data-m="lim">limit</button>
+  </div>
+  <div id="nogen"></div>
+  <select id="variant"></select>
+  <div id="sys"></div>
+  <div id="meta"></div>
+  <h3>Variables</h3>
+  <table id="vars"></table>
+  <div id="boundwrap"><h3>Error bound</h3><div id="bound"></div></div>
+  <div id="note"></div>
+</aside>
+<main>
+  <div id="bar">
+    <div class="tabs" id="viewTabs">
+      <button data-v="flow">flow</button>
+      <button data-v="time">time</button>
+      <button data-v="explain">how it works</button>
+    </div>
+    <button id="play">play</button>
+    <input id="slider" type="range" min="0" max="1000" value="0">
+    <span id="tlabel"></span>
+    <label>speed <select id="speed" style="width:auto"><option>0.5</option><option selected>1</option><option>2</option><option>4</option></select></label>
+  </div>
+  <div id="wrap">
+    <canvas id="cv"></canvas>
+    <div id="explain"><article>
+      <h2>How it works</h2>
+      <p class="lead">Everything here is one kind of object: a polynomial ODE \(\dot s = p(s)\), a state \(s = (s_1, \dots, s_k)\) moving under a field whose components are polynomials. The question is how such a system can compute a function \(y = f(x)\).</p>
+
+      <h4>Naming</h4>
+      <p>In every system, \(s_1\) is the input channel, \(s_2\) is the output, and \(s_3, \dots, s_k\) do the internal work. The sidebar lists each variable with its role; tick the ones you want to see.</p>
+
+      <h4>Generation: the input is time</h4>
+      <p>Here \(s_1 = t\) (it obeys \(\dot s_1 = 1\)). The field and the starting point are fixed and do not know about \(x\). You let the system run and read \(s_2\) at the moment \(t = x\). The graph of \(f\) is literally the trajectory of \(s_2\).</p>
+      <p>This only works for functions that satisfy a polynomial differential equation in their own argument (they are called differentially algebraic). Such functions are analytic, which rules out \(|x|\) and \(\operatorname{sign} x\). It also rules out \(\Gamma\): Hölder proved in 1887 that it satisfies no algebraic differential equation at all.</p>
+
+      <h4>Limit: the input is the initial state</h4>
+      <p>Here \(s_1 = x\) is a constant (\(\dot s_1 = 0\), \(s_1(0) = x\)). The other variables start at fixed values, or at simple polynomials of \(x\). Because the field reads \(s_1\), its equilibrium moves when \(x\) moves. The output is \(y = \lim_{t\to\infty} s_2(t)\).</p>
+      <p>Three things must hold: the equilibrium sits at \(f(x)\), it attracts, and the starting point lies in its basin. The speed is set by the contraction rate at the equilibrium: if the error behaves like \(e^{-\lambda t}\), reaching precision \(\varepsilon\) takes about \(\log(1/\varepsilon)/\lambda\).</p>
+      <p>Every computable function on a compact interval can be computed this way (Graça and Costa 2003; Bournez, Campagnolo, Graça and Hainry 2007), including \(\Gamma\), which no generation system can produce.</p>
+
+      <h4>Reading the flow view</h4>
+      <p>Each dot is one input. Its horizontal position is \(x\); its vertical position is the variable chosen as "flow axis" in the sidebar (the output by default). Colour also encodes \(x\).</p>
+      <ul>
+        <li>Limit mode: dots move vertically and land on the dashed curve \(f(x)\). The faint dotted line is where they start.</li>
+        <li>Generation mode: all dots ride the same trajectory and each one stops when time reaches its own \(x\). In both modes every dot ends at \((x, f(x))\).</li>
+        <li>Field arrows (two-variable limit systems): the velocity of \(s_2\) at each point \((x, s_2)\), blue upwards and orange downwards. The dashed curve is where the arrows vanish and point towards it from both sides. For \(1/x\) you can also see the unstable equilibrium at \(s_2 = 0\).</li>
+      </ul>
+
+      <h4>Reading the time view</h4>
+      <p>The chosen variables against \(t\). Colour says which input \(x\), dash pattern says which variable. In limit mode the lower panel is the error \(|s_2(t) - f(x)|\) on a log scale: a straight line means exponential convergence and its slope is the rate. Time can be shown on a log axis to see both the start and the long tail.</p>
+
+      <h4>Error bounds: does the system know how close it is?</h4>
+      <p>For many systems a guaranteed bound on \(|s_2 - f(x)|\) can be computed from the current state alone, drawn dashed in the error panel. That gives a stopping rule: stop when the bound drops below \(\varepsilon\).</p>
+      <ul>
+        <li>Implicit functions: if \(y\) solves \(g(x, y) = 0\) and \(|\partial g/\partial y| \ge m\), then \(|s_2 - f(x)| \le |g(x, s_2)|/m\). For \(y^5 + y = x\), \(m = 1\), so the bound is the residual itself.</li>
+        <li>Square roots: \(|s - \sqrt c| = |c - s^2|/(s + \sqrt c)\).</li>
+        <li>Clocked systems: the clock still holds \(|s_3|\) units of time, and the output moves at most \(L = \max|f'|\) per unit.</li>
+        <li>\(\Gamma\): the part of the integral still to come.</li>
+      </ul>
+      <p>The bound is a function of the state, not a new variable. It could be made one: any polynomial of the state is itself the solution of a polynomial ODE (differentiate it along the flow), but divisions would need helper variables. In the theory, computability needs exactly this kind of guarantee: a known time after which the output is within \(\varepsilon\).</p>
+
+      <h4>From generation to limit, for one variable</h4>
+      <p>Take any generation system and add a clock \(s_3\) with \(\dot s_3 = -s_3\), \(s_3(0) = x - t_0\). Multiply every equation of the generation system by \(s_3\). Since \(\int_0^\infty s_3\,dt = x - t_0\), the internal time slides from \(t_0\) to \(x\) and stops, so \(s_2\) settles at the generated value. It costs one variable and one degree. So the limit mode is never much bigger, while the converse fails (\(\Gamma\), \(|x|\), sign).</p>
+
+      <h4>Solvers as flows</h4>
+      <p>An iterative solver \(s \leftarrow s + h F(s)\) becomes a flow \(\dot s = F(s)\) as \(h \to 0\). Its fixed points become equilibria. Multiplying \(F\) by a positive function changes the speed along the path but not where it ends. For \(\sqrt x\): Newton is \(\dot s = -(s^2 - x)/(2s)\), with error shrinking like \(e^{-t}\) for every \(x\). Multiplying by \(2s\) gives \(\dot s = x - s^2\), and by \(2s^2\) gives gradient descent. They trace the same path at different speeds. The polynomial versions slow down near \(x = 0\); a fast inner solver for \(1/(2s)\) gets the uniform speed back at the cost of one variable.</p>
+
+      <h4>Size</h4>
+      <p>The sidebar gives the number of variables, the smallest number without the naming convention (which spends one variable on the input channel), and the degree. Degree can always be traded for variables: every polynomial ODE can be rewritten with degree 2 by adding variables. Time is a separate cost; Bournez, Graça and Pouly (2017) measure it as the length of the trajectory.</p>
+
+      <h4>Where x lives, and why noise matters</h4>
+      <p>For a continuous, non-constant \(f\), nearby inputs must end at nearby but different points. So the equilibria cannot be isolated: they form a continuum, and something must be conserved to pick the right one. Here that is \(s_1\), held constant. It can also be hidden in a combination: with \(s(0) = (x, 0)\), the system \(\dot s_1 = (s_1 + s_2) - s_1^2,\ \dot s_2 = -(s_1 + s_2) + s_1^2\) keeps \(s_1 + s_2 = x\) and sends \(s_1 \to \sqrt x\), so input and output share one channel.</p>
+      <p>The price is robustness. A small error in the field makes the state drift along the continuum, and nothing pulls it back. In a circuit, \(x\) is a voltage held on a capacitor, and any leak shows up directly in the output. Isolated attractors, as in \(\operatorname{sign} x\), correct small errors; continuous outputs cannot.</p>
+
+      <h4>Sources</h4>
+      <p>Shannon 1941 (the GPAC); Graça and Costa 2003; Bournez, Campagnolo, Graça and Hainry 2007; Bournez, Graça and Pouly, JACM 2017; Bournez and Pouly, "A universal ordinary differential equation", LMCS 2020.</p>
+    </article></div>
+  </div>
+  <div id="controls">
+    <label>inputs x <input id="xs" type="text" placeholder="e.g. 0.5, 1, 2"></label>
+    <button id="spread">spread</button><input id="nspread" type="number" value="5" min="1" max="40" style="width:56px">
+    <button id="clear">clear</button>
+    <label>particles <input id="np" type="number" value="60" min="0" max="300" style="width:64px"></label>
+    <label class="lim-only">t max <input id="tmax" type="number" value="30" min="1" max="5000" style="width:72px"></label>
+    <label class="lim-only"><input id="logt" type="checkbox" checked> log time</label>
+    <label class="lim-only"><input id="field" type="checkbox" checked> field</label>
+    <label class="lim-only"><input id="showb" type="checkbox" checked> error bound</label>
+    <span class="hint">click the plot to add an x, right-click to remove the nearest</span>
+  </div>
+  <div id="tblwrap"><table id="tbl"></table></div>
+</main>
+
+<script>
+(() => {
+const LIB = window.ODELIB, FS = LIB.functions;
+const $ = id => document.getElementById(id);
+const C = { bg:'#0b0c10', text:'#ece9e1', dim:'#80858e', axis:'#5b606a', grid:'#1b1e25', blue:'#58c4dd', yellow:'#f4d35e', orange:'#fc8b6e' };
+const VCOL = ['#9fb3c8', '#58c4dd', '#f4d35e', '#fc8b6e', '#b4a7ff', '#7fd1ae', '#ec9bd3'];   // per variable (generation time view)
+const DASH = [[12, 4], [], [7, 4], [2, 3], [10, 3, 2, 3], [4, 2], [1, 3]];                    // per variable (limit time view)
+const STOPS = ['#5b8def', '#58c4dd', '#7fd1ae', '#f4d35e', '#fc8b6e'].map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+const K = 400;
+const MATH = 'italic 15px "Cambria Math", "Latin Modern Math", "Times New Roman", serif';
+
+const st = { F: FS[0], mode: 'lim', vi: 0, view: 'flow', xs: [], N: 60, tmax: 30, logt: true, field: true, showb: true,
+             show: new Set([1]), axis: 1, u: 0, playing: false, speed: 1 };
+let D = null;
+
+// ---------- helpers ----------
+const V = () => st.F[st.mode][st.vi];
+const vdom = () => V().domain || st.F.domain;
+const span = d => [Math.min(...d.map(i => i[0])), Math.max(...d.map(i => i[1]))];
+const inDom = (d, x) => d.some(([a, b]) => x >= a && x <= b);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function spread(d, n) {
+  const tot = d.reduce((s, [a, b]) => s + b - a, 0), out = [];
+  for (const [a, b] of d) { const k = Math.max(1, Math.round(n * (b - a) / tot)); for (let i = 0; i < k; i++) out.push(a + (b - a) * (i + 0.5) / k); }
+  return out;
+}
+function cmap(t) {
+  t = clamp(t, 0, 1) * (STOPS.length - 1); const i = Math.min(STOPS.length - 2, Math.floor(t)), f = t - i;
+  const c = STOPS[i].map((v, j) => Math.round(v + (STOPS[i + 1][j] - v) * f));
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
+}
+const fmt = v => v == null || !isFinite(v) ? '—' : (Math.abs(v) >= 1e5 || (Math.abs(v) < 1e-3 && v !== 0) ? v.toExponential(3) : (+v.toPrecision(6)).toString());
+const fmtE = v => v == null || !isFinite(v) ? '—' : v.toExponential(1);
+const SUB = '₀₁₂₃₄₅₆₇₈₉';
+const vname = j => 's' + String(j + 1).split('').map(c => SUB[+c]).join('');
+const dashOf = j => DASH[j % DASH.length];
+const vcol = j => VCOL[j % VCOL.length];
+const shortRole = r => { const t = r.split(/[:,]/)[0].trim(); return t.length > 18 ? t.slice(0, 17) + '…' : t; };
+
+function stepTo(f, s, t0, t1, dt) {
+  const n = Math.max(1, Math.ceil(Math.abs(t1 - t0) / dt)), h = (t1 - t0) / n, m = s.length;
+  const a = s.slice(), tmp = new Array(m);
+  for (let i = 0; i < n; i++) {
+    const k1 = f(a); for (let j = 0; j < m; j++) tmp[j] = a[j] + 0.5 * h * k1[j];
+    const k2 = f(tmp); for (let j = 0; j < m; j++) tmp[j] = a[j] + 0.5 * h * k2[j];
+    const k3 = f(tmp); for (let j = 0; j < m; j++) tmp[j] = a[j] + h * k3[j];
+    const k4 = f(tmp);
+    let bad = false;
+    for (let j = 0; j < m; j++) { a[j] += h * (k1[j] + 2 * k2[j] + 2 * k3[j] + k4[j]) / 6; if (!(Math.abs(a[j]) < 1e9)) bad = true; }
+    if (bad) return a.map(() => NaN);
+  }
+  return a;
+}
+function tOf(u) { const T = st.tmax; if (!st.logt) return T * u; const tau = T * 1e-3; return tau * (Math.pow(1 + T / tau, u) - 1); }
+function uOf(t) { const T = st.tmax; if (!st.logt) return t / T; const tau = T * 1e-3; return Math.log(1 + t / tau) / Math.log(1 + T / tau); }
+
+// ---------- simulation ----------
+function compute() {
+  const v = V(), d = vdom(), n = v.dim;
+  const P = st.N > 0 ? spread(d, st.N) : [];
+  if (st.mode === 'lim') {
+    const ts = new Float64Array(K + 1); for (let k = 0; k <= K; k++) ts[k] = tOf(k / K);
+    const sim = x => {
+      const out = new Float64Array((K + 1) * n); let s = v.init(x); out.set(s, 0);
+      for (let k = 1; k <= K; k++) { s = stepTo(v.rhs, s, ts[k - 1], ts[k], v.dt || 0.01); out.set(s, k * n); }
+      return out;
+    };
+    const U = st.xs.map(x => {
+      const tr = sim(x), b = new Float64Array(K + 1);
+      for (let k = 0; k <= K; k++) b[k] = v.bound ? v.bound(Array.from(tr.subarray(k * n, k * n + n))) : NaN;
+      return { x, tr, b };
+    });
+    D = { kind: 'lim', ts, P: P.map(x => ({ x, tr: sim(x) })), U };
+  } else {
+    const t0 = v.t0 || 0;
+    const [a, b] = span([...st.F.domain, ...st.xs.map(x => [x, x])]);
+    const grid = t1 => {
+      const ts = new Float64Array(K + 1), out = new Float64Array((K + 1) * n); let s = v.init(0); out.set(s, 0);
+      for (let k = 0; k <= K; k++) ts[k] = t0 + (t1 - t0) * k / K;
+      for (let k = 1; k <= K; k++) { s = stepTo(v.rhs, s, ts[k - 1], ts[k], 0.002); out.set(s, k * n); }
+      return { ts, out };
+    };
+    const fw = grid(Math.max(b, t0)), bw = grid(Math.min(a, t0));
+    const exact = x => stepTo(v.rhs, v.init(x), t0, x, 0.002)[1];
+    D = { kind: 'gen', t0, fw, bw, Tg: Math.max(Math.max(b, t0) - t0, t0 - Math.min(a, t0)) || 1,
+          P: P.map(x => ({ x })), U: st.xs.map(x => ({ x, y: exact(x) })) };
+  }
+}
+function interp(tr, kf, n) {
+  const k = Math.min(K - 1, Math.floor(kf)), f = Math.min(1, kf - k), out = new Array(n);
+  for (let j = 0; j < n; j++) out[j] = tr[k * n + j] + (tr[(k + 1) * n + j] - tr[k * n + j]) * f;
+  return out;
+}
+function genState(t) {
+  const n = V().dim, g = t >= D.t0 ? D.fw : D.bw, t1 = g.ts[K];
+  if (t1 === D.t0) return Array.from(g.out.subarray(0, n));
+  return interp(g.out, clamp((t - D.t0) / (t1 - D.t0) * K, 0, K), n);
+}
+function fSamples(d) {
+  const out = [];
+  for (const [a, b] of d) { const seg = []; for (let i = 0; i <= 300; i++) { const x = a + (b - a) * i / 300; seg.push([x, st.F.f(x)]); } out.push(seg); }
+  return out;
+}
+function range(vals) {
+  const ok = vals.filter(isFinite); if (!ok.length) return [-1, 1];
+  let lo = Math.min(...ok), hi = Math.max(...ok); if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
+  const m = 0.08 * (hi - lo); return [lo - m, hi + m];
+}
+// y range for the flow view (variable j)
+function flowRange(j) {
+  const n = V().dim, vals = [];
+  if (j === 1) for (const seg of fSamples(st.F.domain)) for (const [, y] of seg) vals.push(y);
+  if (D.kind === 'lim') {
+    for (const p of D.P) vals.push(p.tr[j], p.tr[K * n + j]);
+    for (const p of D.U) for (let k = 0; k <= K; k += 4) vals.push(p.tr[k * n + j]);
+  } else for (const g of [D.fw, D.bw]) for (let k = 0; k <= K; k++) vals.push(g.out[k * n + j]);
+  return range(vals);
+}
+
+// ---------- drawing ----------
+const cv = $('cv'), ctx = cv.getContext('2d');
+let W = 0, H = 0, frames = {};
+function resize() {
+  const r = $('wrap').getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); draw();
+}
+new ResizeObserver(resize).observe($('wrap'));
+
+function niceTicks(lo, hi, n) {
+  const raw = (hi - lo) / n, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p;
+  const step = (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p, out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(Math.abs(v) < step * 1e-9 ? 0 : v);
+  return out;
+}
+const tickStr = v => (+v.toPrecision(4)).toString();
+function frame(r, xr, yr, opt = {}) {
+  const X = opt.xu ? (t => r.x + opt.xu(t) * r.w) : (x => r.x + (x - xr[0]) / (xr[1] - xr[0]) * r.w);
+  const Y = opt.logy ? (y => r.y + r.h - (Math.log10(Math.max(y, 1e-300)) - yr[0]) / (yr[1] - yr[0]) * r.h)
+                     : (y => r.y + r.h - (y - yr[0]) / (yr[1] - yr[0]) * r.h);
+  const invX = px => xr[0] + (px - r.x) / r.w * (xr[1] - xr[0]);
+  return { r, xr, yr, X, Y, invX, opt };
+}
+function axes(F, xlab, ylab) {
+  const { r, xr, yr, opt } = F;
+  ctx.save();
+  ctx.strokeStyle = C.grid; ctx.lineWidth = 1; ctx.fillStyle = C.dim; ctx.font = '12px system-ui, sans-serif';
+  const yt = opt.logy ? niceTicks(yr[0], yr[1], 5).filter(v => Number.isInteger(v)) : niceTicks(yr[0], yr[1], 6);
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (const v of yt) { const y = opt.logy ? r.y + r.h - (v - yr[0]) / (yr[1] - yr[0]) * r.h : F.Y(v);
+    ctx.beginPath(); ctx.moveTo(r.x, y); ctx.lineTo(r.x + r.w, y); ctx.stroke();
+    ctx.fillText(opt.logy ? '1e' + v : tickStr(v), r.x - 8, y); }
+  let xt;
+  if (opt.xu) { xt = [0]; for (let e = -3; e <= 4; e++) for (const m of [1, 2, 5]) { const v = m * Math.pow(10, e); if (v <= xr[1] * 1.0001) xt.push(v); }
+    let last = -1e9; xt = xt.filter(v => { const px = F.X(v); if (px - last < 42) return false; last = px; return true; }); }
+  else xt = niceTicks(xr[0], xr[1], Math.max(3, Math.floor(r.w / 90)));
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  for (const v of xt) { const x = F.X(v); ctx.beginPath(); ctx.moveTo(x, r.y); ctx.lineTo(x, r.y + r.h); ctx.stroke(); ctx.fillText(tickStr(v), x, r.y + r.h + 6); }
+  ctx.strokeStyle = C.axis; ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w, r.h);
+  if (!opt.logy && yr[0] < 0 && yr[1] > 0) { ctx.strokeStyle = '#2c3039'; ctx.beginPath(); ctx.moveTo(r.x, F.Y(0)); ctx.lineTo(r.x + r.w, F.Y(0)); ctx.stroke(); }
+  ctx.fillStyle = C.text; ctx.font = MATH;
+  ctx.textAlign = 'right'; ctx.textBaseline = 'top'; ctx.fillText(xlab, r.x + r.w, r.y + r.h + 22);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText(ylab, r.x + 4, r.y - 4);
+  ctx.restore();
+}
+function clip(F) { ctx.save(); ctx.beginPath(); ctx.rect(F.r.x, F.r.y, F.r.w, F.r.h); ctx.clip(); }
+function poly(pts, color, width, dash) {
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []); ctx.beginPath(); let pen = false;
+  for (const [x, y] of pts) { if (!isFinite(x) || !isFinite(y)) { pen = false; continue; } pen ? ctx.lineTo(x, y) : ctx.moveTo(x, y); pen = true; }
+  ctx.stroke(); ctx.setLineDash([]);
+}
+function dot(x, y, rad, color, ring) {
+  if (!isFinite(x) || !isFinite(y)) return;
+  ctx.beginPath(); ctx.arc(x, y, rad, 0, 2 * Math.PI); ctx.fillStyle = color; ctx.fill();
+  if (ring) { ctx.lineWidth = 2; ctx.strokeStyle = C.text; ctx.stroke(); }
+}
+function legend(F, items) {   // items: [label, color, dash]
+  ctx.save(); ctx.font = '12px system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  let x = F.r.x + F.r.w; const y = F.r.y - 14;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const [t, c, dash] = items[i], w = ctx.measureText(t).width;
+    x -= w; ctx.fillStyle = C.text; ctx.fillText(t, x, y);
+    x -= 30; poly([[x, y], [x + 24, y]], c, 2, dash || []); x -= 16;
+  }
+  ctx.restore();
+}
+function message(F, text) { ctx.save(); ctx.fillStyle = C.dim; ctx.font = '14px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(text, F.r.x + F.r.w / 2, F.r.y + F.r.h / 2); ctx.restore(); }
+function xRange() { return span([...st.F.domain, ...st.xs.map(x => [x, x])]); }
+const colorX = x => { const [a, b] = xRange(); return cmap((x - a) / (b - a || 1)); };
+const F_STYLE = ['rgba(236,233,225,0.8)', 1.6, [6, 5]];
+
+// field arrows: two-variable limit systems (s_1 = x constant, s_2 free)
+function drawField(F, v) {
+  const cols = Math.max(12, Math.floor(F.r.w / 26)), rows = Math.max(8, Math.floor(F.r.h / 26)), d = vdom(), cells = [];
+  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+    const x = F.xr[0] + (F.xr[1] - F.xr[0]) * (i + 0.5) / cols, s = F.yr[0] + (F.yr[1] - F.yr[0]) * (j + 0.5) / rows;
+    if (inDom(d, x)) cells.push([x, s, v.rhs([x, s])[1]]);
+  }
+  const mags = cells.map(c => Math.abs(c[2])).filter(isFinite).sort((a, b) => a - b), scale = mags[Math.floor(mags.length / 2)] || 1;
+  const cellH = F.r.h / rows;
+  ctx.save(); ctx.lineWidth = 1.2;
+  for (const [x, s, vel] of cells) {
+    if (!isFinite(vel)) continue;
+    const L = 0.42 * cellH * Math.tanh(Math.abs(vel) / scale), px = F.X(x), py = F.Y(s), dir = vel > 0 ? -1 : 1;
+    ctx.strokeStyle = vel > 0 ? 'rgba(88,196,221,0.45)' : 'rgba(252,139,110,0.45)';
+    ctx.beginPath(); ctx.moveTo(px, py - dir * L); ctx.lineTo(px, py + dir * L);
+    if (L > 3) { ctx.moveTo(px - 3, py + dir * (L - 3.5)); ctx.lineTo(px, py + dir * L); ctx.lineTo(px + 3, py + dir * (L - 3.5)); }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+function mainRect() { return { x: 70, y: 34, w: W - 100, h: H - 84 }; }
+
+function draw() {
+  if (!D || !W || st.view === 'explain') { table(); return; }
+  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+  const v = V(), n = v.dim, j = st.axis, shown = [...st.show].sort((a, b) => a - b);
+  frames = {};
+  if (D.kind === 'lim') {
+    const kf = st.u * K, tc = tOf(st.u);
+    $('tlabel').textContent = 't = ' + fmt(tc);
+    if (st.view === 'flow') {
+      const F = frame(mainRect(), xRange(), flowRange(j)); frames.main = F;
+      axes(F, 'x', vname(j) + (j === 1 ? '  (output)' : ''));
+      clip(F);
+      const field = st.field && n === 2 && j === 1;
+      if (field) drawField(F, v);
+      if (j === 1) for (const seg of fSamples(st.F.domain)) poly(seg.map(([x, y]) => [F.X(x), F.Y(y)]), ...F_STYLE);
+      const all = [...D.P.map(p => [p, false]), ...D.U.map(p => [p, true])];
+      ctx.globalAlpha = 0.35; for (const [p] of all) dot(F.X(p.x), F.Y(p.tr[j]), 1.8, colorX(p.x)); ctx.globalAlpha = 1;
+      const k0 = Math.max(0, kf - 40);
+      for (const [p, user] of all) {
+        const pts = [];
+        for (let k = Math.floor(k0); k <= kf; k++) pts.push([F.X(p.x), F.Y(p.tr[k * n + j])]);
+        pts.push([F.X(p.x), F.Y(interp(p.tr, kf, n)[j])]);
+        ctx.globalAlpha = user ? 0.8 : 0.45; poly(pts, colorX(p.x), user ? 2.5 : 1.5); ctx.globalAlpha = 1;
+      }
+      for (const [p, user] of all) dot(F.X(p.x), F.Y(interp(p.tr, kf, n)[j]), user ? 5.5 : 3.2, colorX(p.x), user);
+      ctx.restore();
+      legend(F, [...(j === 1 ? [['f(x)', F_STYLE[0], F_STYLE[2]]] : []), ...(field ? [['velocity up', C.blue], ['velocity down', C.orange]] : [])]);
+    } else {
+      const R = mainRect(), h1 = Math.round(R.h * 0.62);
+      const top = { x: R.x, y: R.y, w: R.w, h: h1 }, bot = { x: R.x, y: R.y + h1 + 50, w: R.w, h: R.h - h1 - 50 };
+      const vals = [];
+      for (const p of D.U) { if (st.show.has(1)) vals.push(st.F.f(p.x)); for (let k = 0; k <= K; k += 2) for (const q of shown) vals.push(p.tr[k * n + q]); }
+      const xu = t => uOf(t);
+      const F1 = frame(top, [0, st.tmax], range(vals), { xu }), F2 = frame(bot, [0, st.tmax], [-13, 2], { xu, logy: true });
+      frames.main = null;
+      axes(F1, 't', 'state'); axes(F2, 't', '|s₂(t) − f(x)|');
+      if (!D.U.length) message(F1, 'add input values x below (or click "spread")');
+      else if (!shown.length) message(F1, 'tick a variable in the sidebar');
+      clip(F1);
+      for (const p of D.U) {
+        const c = colorX(p.x);
+        if (st.show.has(1)) { const fx = st.F.f(p.x); ctx.globalAlpha = 0.5; poly([[F1.r.x, F1.Y(fx)], [F1.r.x + F1.r.w, F1.Y(fx)]], c, 1, [2, 6]); ctx.globalAlpha = 1; }
+        const sc = interp(p.tr, kf, n);
+        for (const q of shown) {
+          const pts = []; for (let k = 0; k <= kf; k++) pts.push([F1.X(D.ts[k]), F1.Y(p.tr[k * n + q])]);
+          pts.push([F1.X(tc), F1.Y(sc[q])]);
+          poly(pts, c, q === 1 ? 2.2 : 1.4, dashOf(q));
+          if (q === 1) dot(F1.X(tc), F1.Y(sc[q]), 4, c);
+        }
+      }
+      ctx.restore();
+      legend(F1, shown.map(q => [vname(q) + ' ' + shortRole(v.roles[q]), C.text, dashOf(q)]));
+      clip(F2);
+      const useB = st.showb && v.bound;
+      for (const p of D.U) {
+        const fx = st.F.f(p.x), pts = [], bp = [];
+        for (let k = 0; k <= kf; k++) { pts.push([F2.X(D.ts[k]), F2.Y(Math.abs(p.tr[k * n + 1] - fx))]); if (useB) bp.push([F2.X(D.ts[k]), F2.Y(p.b[k])]); }
+        poly(pts, colorX(p.x), 1.6);
+        if (useB) { ctx.globalAlpha = 0.8; poly(bp, colorX(p.x), 1.2, [5, 4]); ctx.globalAlpha = 1; }
+      }
+      ctx.restore();
+      legend(F2, [['true error', C.text], ...(useB ? [['bound from the state', C.text, [5, 4]]] : [])]);
+    }
+  } else {
+    const tr = st.u * D.Tg, t0 = D.t0, tHi = t0 + tr, tLo = t0 - tr;
+    $('tlabel').textContent = 'running time ' + fmt(tr);
+    const grown = (g, F, q) => { const pts = []; for (let k = 0; k <= K; k++) { const t = g.ts[k]; if (t > tHi || t < tLo) break; pts.push([F.X(t), F.Y(g.out[k * n + q])]); } return pts; };
+    if (st.view === 'flow') {
+      const F = frame(mainRect(), xRange(), flowRange(j)); frames.main = F;
+      axes(F, 'x  (= the time at which a dot stops)', vname(j) + (j === 1 ? '  (output)' : ''));
+      clip(F);
+      if (j === 1) for (const seg of fSamples(st.F.domain)) poly(seg.map(([x, y]) => [F.X(x), F.Y(y)]), ...F_STYLE);
+      poly(grown(D.fw, F, j), 'rgba(88,196,221,0.9)', 2); poly(grown(D.bw, F, j), 'rgba(88,196,221,0.9)', 2);
+      for (const [p, user] of [...D.P.map(p => [p, false]), ...D.U.map(p => [p, true])]) {
+        const tau = p.x >= t0 ? Math.min(p.x, tHi) : Math.max(p.x, tLo), s = genState(tau)[j];
+        if (tau === p.x && user) poly([[F.X(p.x), F.r.y + F.r.h], [F.X(p.x), F.Y(s)]], colorX(p.x), 1, [3, 4]);
+        dot(F.X(tau), F.Y(s), user ? 5.5 : 3.2, colorX(p.x), user);
+      }
+      ctx.restore();
+      legend(F, [...(j === 1 ? [['f(x)', F_STYLE[0], F_STYLE[2]]] : []), ['trajectory ' + vname(j) + '(t)', C.blue]]);
+    } else {
+      const vals = [];
+      if (st.show.has(1)) for (const seg of fSamples(st.F.domain)) for (const [, y] of seg) vals.push(y);
+      for (const g of [D.fw, D.bw]) for (let k = 0; k <= K; k++) for (const q of shown) vals.push(g.out[k * n + q]);
+      const F = frame(mainRect(), xRange(), range(vals)); frames.main = F;
+      axes(F, 't', 'state');
+      if (!shown.length) message(F, 'tick a variable in the sidebar');
+      clip(F);
+      if (st.show.has(1)) for (const seg of fSamples(st.F.domain)) poly(seg.map(([x, y]) => [F.X(x), F.Y(y)]), 'rgba(236,233,225,0.6)', 1.4, [6, 5]);
+      for (const q of shown) { poly(grown(D.fw, F, q), vcol(q), q === 1 ? 2.4 : 1.4); poly(grown(D.bw, F, q), vcol(q), q === 1 ? 2.4 : 1.4); }
+      for (const p of D.U) {
+        poly([[F.X(p.x), F.r.y], [F.X(p.x), F.r.y + F.r.h]], colorX(p.x), 1, [3, 4]);
+        if (st.show.has(1) && p.x <= tHi && p.x >= tLo) dot(F.X(p.x), F.Y(p.y), 5, colorX(p.x), true);
+      }
+      ctx.restore();
+      legend(F, [...(st.show.has(1) ? [['f(x)', 'rgba(236,233,225,0.6)', [6, 5]]] : []), ...shown.map(q => [vname(q) + ' ' + shortRole(v.roles[q]), vcol(q)])]);
+    }
+  }
+  table();
+}
+
+function table() {
+  if (!D) return;
+  const v = V(), n = v.dim, d = vdom(), lim = D.kind === 'lim', useB = lim && v.bound;
+  let h = '<tr><th></th><th>x</th><th>' + (lim ? 's₂(t)' : 's₂ at t = x') + '</th><th>f(x)</th><th>|error|</th>' + (useB ? '<th>bound</th>' : '') + '<th></th></tr>';
+  for (const p of D.U) {
+    const fx = st.F.f(p.x); let y, b = null;
+    if (lim) { const kf = st.u * K; y = interp(p.tr, kf, n)[1]; if (useB) b = v.bound(interp(p.tr, kf, n)); }
+    else y = Math.abs(p.x - D.t0) <= st.u * D.Tg + 1e-12 ? p.y : null;
+    h += `<tr><td class="sw"><span style="background:${colorX(p.x)}"></span></td><td>${fmt(p.x)}</td><td>${fmt(y)}</td><td>${fmt(fx)}</td>`
+      + `<td>${y == null ? '—' : fmtE(Math.abs(y - fx))}</td>${useB ? `<td>${fmtE(b)}</td>` : ''}`
+      + `<td style="color:${C.orange};text-align:left">${inDom(d, p.x) ? '' : 'outside this variant\'s domain'}</td></tr>`;
+  }
+  $('tbl').innerHTML = D.U.length ? h : '';
+}
+
+// ---------- UI ----------
+function typeset(el) {
+  if (window.MathJax && MathJax.typesetPromise) MathJax.typesetPromise([el]).catch(() => {});
+  else setTimeout(() => typeset(el), 150);
+}
+function buildFuncs() {
+  $('funcs').innerHTML = FS.map((F, i) => `<button data-i="${i}">\\(${F.texF}\\)<small>${F.name}</small></button>`).join('');
+  $('funcs').querySelectorAll('button').forEach(b => b.onclick = () => selectFunc(FS[+b.dataset.i]));
+  typeset($('funcs'));
+}
+function defaultTmax() {
+  const v = V(); if (st.mode !== 'lim') return st.tmax;
+  const T = spread(vdom(), 15).map(x => v.T(x)).filter(isFinite).sort((a, b) => a - b);
+  return Math.round(clamp(T[Math.floor(T.length / 2)] || 30, 10, 80));
+}
+function selectFunc(F) {
+  st.F = F; st.mode = F.lim.length ? 'lim' : 'gen'; st.vi = 0;
+  st.xs = spread(F.domain, 5).map(x => +x.toFixed(3));
+  afterVariant();
+}
+function swatch(j) {
+  const dash = st.mode === 'lim' ? dashOf(j).join(',') : '', col = st.mode === 'lim' ? C.text : vcol(j);
+  return `<svg width="28" height="8"><line x1="1" y1="4" x2="27" y2="4" stroke="${col}" stroke-width="2" stroke-dasharray="${dash}"/></svg>`;
+}
+function buildVars() {
+  const v = V();
+  let h = '<tr><th>show</th><th></th><th></th><th>role</th><th title="vertical axis of the flow view">flow axis</th></tr>';
+  v.roles.forEach((role, j) => {
+    h += `<tr><td><input type="checkbox" data-j="${j}" ${st.show.has(j) ? 'checked' : ''}></td><td>${swatch(j)}</td>`
+      + `<td class="nm">${vname(j)}</td><td class="role">${role}</td>`
+      + `<td style="text-align:center"><input type="radio" name="axis" data-j="${j}" ${st.axis === j ? 'checked' : ''}></td></tr>`;
+  });
+  $('vars').innerHTML = h;
+  $('vars').querySelectorAll('input[type=checkbox]').forEach(e => e.onchange = () => { const j = +e.dataset.j; e.checked ? st.show.add(j) : st.show.delete(j); draw(); });
+  $('vars').querySelectorAll('input[type=radio]').forEach(e => e.onchange = () => { st.axis = +e.dataset.j; draw(); });
+}
+function afterVariant() {
+  const F = st.F, v = V();
+  st.show = new Set([1]); st.axis = 1;
+  document.querySelectorAll('#funcs button').forEach(b => b.classList.toggle('on', FS[+b.dataset.i] === F));
+  document.querySelectorAll('#modeTabs button').forEach(b => { b.classList.toggle('on', b.dataset.m === st.mode); b.disabled = !F[b.dataset.m].length; });
+  $('nogen').textContent = F.gen.length ? '' : 'No generation form: ' + F.noGen;
+  $('variant').innerHTML = F[st.mode].map((w, i) => `<option value="${i}">${w.name}</option>`).join('');
+  $('variant').value = st.vi;
+  $('ftitle').innerHTML = `\\(y = ${F.texF}\\)`;
+  const out = st.mode === 'gen' ? 'y = s_2(t)\\,\\big|_{\\,s_1 = t = x}' : 'y = \\lim_{t \\to \\infty} s_2(t)';
+  $('sys').innerHTML = `<div class="row">\\[\\left\\{\\begin{aligned}${v.tex.map(([l, r]) => l + ' &= ' + r).join('\\\\')}\\end{aligned}\\right.\\]</div>`
+    + `<div class="row">\\(${v.initTex}\\)</div><div class="row">\\(${out}\\)</div>`;
+  const d = v.domain || F.domain;
+  $('meta').innerHTML = `<b>${v.dim}</b> variables (smallest form ${v.minDim}) · degree <b>${v.deg}</b> · domain ${d.map(([a, b]) => `[${a}, ${b}]`).join(' ∪ ')}`
+    + (st.mode === 'gen' ? ` · starts at t₀ = ${v.t0 || 0}` : '');
+  buildVars();
+  $('boundwrap').style.display = st.mode === 'lim' ? '' : 'none';
+  $('bound').innerHTML = v.bound ? `\\(|s_2 - f(x)| \\le ${v.boundTex}\\)` + (v.boundNote ? `<div class="bn">${v.boundNote}</div>` : '')
+    : '<div class="bn">No bound computable from the state is given for this variant.</div>';
+  $('note').textContent = [v.note, F.note].filter(Boolean).join(' ');
+  typeset($('ftitle')); typeset($('sys')); typeset($('bound'));
+  document.querySelectorAll('.lim-only').forEach(e => e.style.display = st.mode === 'lim' ? '' : 'none');
+  st.tmax = defaultTmax(); $('tmax').value = st.tmax;
+  st.logt = st.tmax > 20; $('logt').checked = st.logt;
+  $('xs').value = st.xs.join(', ');
+  recompute(); st.u = 0; if (st.view !== 'explain') play(true);
+}
+function recompute() { compute(); draw(); }
+
+document.querySelectorAll('#modeTabs button').forEach(b => b.onclick = () => { st.mode = b.dataset.m; st.vi = 0; afterVariant(); });
+$('variant').onchange = e => { st.vi = +e.target.value; afterVariant(); };
+let explainTypeset = false;
+document.querySelectorAll('#viewTabs button').forEach(b => b.onclick = () => {
+  st.view = b.dataset.v; syncView();
+  if (st.view === 'explain' && !explainTypeset) { typeset($('explain')); explainTypeset = true; }
+  draw();
+});
+function syncView() {
+  document.querySelectorAll('#viewTabs button').forEach(b => b.classList.toggle('on', b.dataset.v === st.view));
+  document.body.classList.toggle('explaining', st.view === 'explain');
+}
+function setXs(list) {
+  st.xs = [...new Set(list.filter(isFinite).map(x => +(+x).toFixed(4)))].sort((a, b) => a - b).slice(0, 60);
+  $('xs').value = st.xs.join(', '); recompute();
+}
+$('xs').onchange = e => setXs(e.target.value.split(/[,\s;]+/).filter(Boolean).map(Number));
+$('spread').onclick = () => setXs(spread(vdom(), clamp(+$('nspread').value || 5, 1, 40)).map(x => +x.toFixed(3)));
+$('clear').onclick = () => setXs([]);
+$('np').onchange = e => { st.N = clamp(Math.round(+e.target.value || 0), 0, 300); e.target.value = st.N; recompute(); };
+$('tmax').onchange = e => { st.tmax = clamp(+e.target.value || 30, 1, 5000); e.target.value = st.tmax; recompute(); };
+$('logt').onchange = e => { st.logt = e.target.checked; recompute(); };
+$('field').onchange = e => { st.field = e.target.checked; draw(); };
+$('showb').onchange = e => { st.showb = e.target.checked; draw(); };
+$('speed').onchange = e => st.speed = +e.target.value;
+$('slider').oninput = e => { st.u = e.target.value / 1000; st.playing = false; $('play').textContent = 'play'; draw(); };
+
+function canvasX(e) { const F = frames.main; if (!F) return null; const b = cv.getBoundingClientRect(), px = e.clientX - b.left, py = e.clientY - b.top;
+  if (px < F.r.x || px > F.r.x + F.r.w || py < F.r.y || py > F.r.y + F.r.h) return null; return F.invX(px); }
+cv.addEventListener('click', e => { const x = canvasX(e); if (x != null) setXs([...st.xs, +x.toFixed(3)]); });
+cv.addEventListener('contextmenu', e => { e.preventDefault(); const x = canvasX(e); if (x == null || !st.xs.length) return;
+  let best = 0; st.xs.forEach((v, i) => { if (Math.abs(v - x) < Math.abs(st.xs[best] - x)) best = i; });
+  setXs(st.xs.filter((_, i) => i !== best)); });
+
+let last = 0;
+function play(force) {
+  if (force === true || !st.playing) { if (st.u >= 1) st.u = 0; st.playing = true; $('play').textContent = 'pause'; last = performance.now(); requestAnimationFrame(tick); }
+  else { st.playing = false; $('play').textContent = 'play'; }
+}
+$('play').onclick = () => play();
+function tick(now) {
+  if (!st.playing) return;
+  st.u = Math.min(1, st.u + (now - last) / 1000 * st.speed / 6); last = now;
+  $('slider').value = Math.round(st.u * 1000); draw();
+  if (st.u >= 1) { st.playing = false; $('play').textContent = 'play'; return; }
+  requestAnimationFrame(tick);
+}
+
+buildFuncs(); syncView(); selectFunc(FS.find(F => F.id === 'sqrt') || FS[0]);
+})();
+</script>
+</body>
+</html>
