@@ -74,7 +74,7 @@
 <body>
 <aside>
   <h1>Computing with flows</h1>
-  <p class="sub">Polynomial ODEs that compute y = f(x). Generation: read at t = x. Limit: x is the initial state, y is where it settles.</p>
+  <p class="sub">Polynomial ODEs that compute y = f(x). Generation: read s₂ at time t = x. Limit: start with s₁ = x and read where s₂ settles.</p>
   <div id="funcs"></div>
   <div id="ftitle"></div>
   <div class="tabs" id="modeTabs">
@@ -105,44 +105,35 @@
     <canvas id="cv"></canvas>
     <div id="explain"><article>
       <h2>How it works</h2>
-      <p class="lead">Everything here is one kind of object: a polynomial ODE \(\dot s = p(s)\), a state \(s = (s_1, \dots, s_k)\) moving under a field whose components are polynomials. The question is how such a system can compute a function \(y = f(x)\).</p>
+      <p class="lead">Each system is a polynomial ODE \(\dot s = p(s)\): a state \(s = (s_1, \dots, s_k)\) whose rate of change is a polynomial in the state. There are two ways to make it compute \(y = f(x)\).</p>
 
-      <h4>Naming</h4>
-      <p>In every system, \(s_1\) is the input channel, \(s_2\) is the output, and \(s_3, \dots, s_k\) do the internal work. The sidebar lists each variable with its role; tick the ones you want to see.</p>
+      <h4>Variables</h4>
+      <p>\(s_1\) is the input, \(s_2\) is the output, and \(s_3, \dots, s_k\) are helpers. The sidebar says what each one holds. Tick a variable to plot it.</p>
 
       <h4>Generation: the input is time</h4>
-      <p>Here \(s_1 = t\) (it obeys \(\dot s_1 = 1\)). The field and the starting point are fixed and do not know about \(x\). You let the system run and read \(s_2\) at the moment \(t = x\). The graph of \(f\) is literally the trajectory of \(s_2\).</p>
-      <p>Generation cannot start blank in general: at the first moment the output already equals \(f(t_0)\). For \(e^x\) that is 1, and \(e^x\) is never 0, so the starting state has to carry a value of \(f\). A limit system only has to hold \(x\).</p>
-      <p>This only works for functions that satisfy a polynomial differential equation in their own argument (they are called differentially algebraic). Such functions are analytic, which rules out \(|x|\) and \(\operatorname{sign} x\). It also rules out \(\Gamma\): Hölder proved in 1887 that it satisfies no algebraic differential equation at all.</p>
+      <p>\(s_1 = t\), since \(\dot s_1 = 1\). The system always starts from the same values and never sees \(x\). You run it and read \(s_2\) when \(t = x\), so the path of \(s_2\) over time is the graph of \(f\).</p>
+      <p>The output has to start at \(f(t_0)\), so it cannot start at 0 in general: \(e^x\) is never 0.</p>
+      <p>Only functions that satisfy a polynomial differential equation can be generated. These are smooth (analytic), which rules out \(|x|\) and \(\operatorname{sign} x\). \(\Gamma\) is smooth but is ruled out too (Hölder, 1887).</p>
 
-      <h4>Limit: the input is the initial state</h4>
-      <p>Here \(s_1 = x\) is a constant (\(\dot s_1 = 0\), \(s_1(0) = x\)). Every other channel starts at 0, so the system begins blank and holds only the input. A few variants start a helper at a fixed constant instead; the sidebar shows it. Because the field reads \(s_1\), its equilibrium moves when \(x\) moves. The output is \(y = \lim_{t\to\infty} s_2(t)\).</p>
-      <p>Three things must hold: the equilibrium sits at \(f(x)\), it attracts, and the starting point lies in its basin. The speed is set by the contraction rate at the equilibrium: if the error behaves like \(e^{-\lambda t}\), reaching precision \(\varepsilon\) takes about \(\log(1/\varepsilon)/\lambda\).</p>
-      <p>Every computable function on a compact interval can be computed this way (Graça and Costa 2003; Bournez, Campagnolo, Graça and Hainry 2007), including \(\Gamma\), which no generation system can produce.</p>
+      <h4>Limit: the input is the starting state</h4>
+      <p>\(s_1 = x\) and stays constant. All other variables start at 0, except in three cases that the sidebar notes. The equations depend on \(s_1\), so the point where \(s_2\) comes to rest moves with \(x\). The output is that resting point, \(y = \lim_{t\to\infty} s_2(t)\).</p>
+      <p>If the error shrinks like \(e^{-\lambda t}\), getting within \(\varepsilon\) takes about \(\ln(1/\varepsilon)/\lambda\). This is the "rate" in the notes.</p>
+      <p>Every computable function on a closed interval can be computed this way, \(\Gamma\) included (Graça and Costa 2003; Bournez, Campagnolo, Graça and Hainry 2007).</p>
 
-      <h4>Reading the flow view</h4>
-      <p>Each dot is one input. Its horizontal position is \(x\); its vertical position is the variable chosen as "flow axis" in the sidebar (the output by default). Colour also encodes \(x\).</p>
-      <ul>
-        <li>Limit mode: dots move vertically and land on the dashed curve \(f(x)\). The faint dotted line is where they start.</li>
-        <li>Generation mode: all dots ride the same trajectory and each one stops when time reaches its own \(x\). In both modes every dot ends at \((x, f(x))\).</li>
-        <li>Field arrows (two-variable limit systems): the velocity of \(s_2\) at each point \((x, s_2)\), blue upwards and orange downwards. The dashed curve is where the arrows vanish and point towards it from both sides. For \(1/x\) you can also see the unstable equilibrium at \(s_2 = 0\).</li>
-      </ul>
-
-      <h4>Reading the time view</h4>
-      <p>The chosen variables against \(t\). Colour says which input \(x\), dash pattern says which variable. In limit mode the lower panel is the error \(|s_2(t) - f(x)|\) on a log scale: a straight line means exponential convergence and its slope is the rate. Time can be shown on a log axis to see both the start and the long tail.</p>
-
-      <h4>From generation to limit, for one variable</h4>
-      <p>Take any generation system and add a ramp \(s_3\) with \(\dot s_3 = 1 - s_3\), \(s_3(0) = 0\), so \(s_3 = 1 - e^{-t}\). Multiply every equation of the generation system by \(m = (x - t_0)(1 - s_3)\). Since \(\int_0^\infty m\,dt = x - t_0\), the internal time slides from \(t_0\) to \(x\) and stops, so the output settles at the generated value. To let every channel start at 0, the generation's internal variables are shifted by their starting values, and its starting output \(f(t_0)\) is subtracted as \(f(t_0)(1 - s_3)\), which fades away. The cost is one variable and two degrees. So the limit mode is never much bigger, while the converse fails (\(\Gamma\), \(|x|\), sign).</p>
+      <h4>Turning a generation system into a limit system</h4>
+      <p>This is the variant "generation, run until \(t = x\)". Add \(s_3\) with \(\dot s_3 = 1 - s_3\), starting at 0, so \(s_3 = 1 - e^{-t}\). Multiply the generation system's equations by \((x - t_0)(1 - s_3)\). Over all time this factor adds up to \(x - t_0\), so the generation system advances from \(t_0\) to \(x\) and stops, and \(s_2\) keeps \(f(x)\). The helpers are shifted so they start at 0. It costs one or two variables and two degrees.</p>
 
       <h4>Solvers as flows</h4>
-      <p>An iterative solver \(s \leftarrow s + h F(s)\) becomes a flow \(\dot s = F(s)\) as \(h \to 0\). Its fixed points become equilibria. Multiplying \(F\) by a positive function changes the speed along the path but not where it ends. For \(\sqrt x\): Newton is \(\dot s = -(s^2 - x)/(2s)\), with error shrinking like \(e^{-t}\) for every \(x\). Multiplying by \(2s\) gives \(\dot s = x - s^2\), and by \(2s^2\) gives gradient descent. They trace the same path at different speeds. The polynomial versions slow down near \(x = 0\); a fast inner solver for \(1/(2s)\) gets the uniform speed back at the cost of one variable.</p>
+      <p>An iterative solver \(s \leftarrow s + h\,F(s)\) with a small step \(h\) becomes the flow \(\dot s = F(s)\), and its fixed points become resting points. Multiplying \(F\) by a positive function changes the speed but not the path. For \(\sqrt x\), Newton's method is \(\dot s = -(s^2 - x)/(2s)\). Multiplying by \(2s\) gives \(\dot s = x - s^2\), and multiplying by \(2s^2\) gives gradient descent.</p>
+
+      <h4>The views</h4>
+      <ul>
+        <li>Flow: each dot is one input. It sits at horizontal position \(x\), and its height is the variable marked "flow axis" (the output by default). In limit mode the dots move up or down onto the dashed curve \(f(x)\). In generation mode they all follow one path and each stops when \(t\) reaches its \(x\). For two-variable systems, arrows show which way \(s_2\) moves.</li>
+        <li>Time: the ticked variables against \(t\). Colour shows the input \(x\), dash pattern shows the variable. In limit mode the lower panel shows the error \(|s_2 - f(x)|\) on a log scale. A straight line there means the error shrinks exponentially.</li>
+      </ul>
 
       <h4>Size</h4>
-      <p>The sidebar gives the number of variables, the smallest number without the naming convention (which spends one variable on the input channel), and the degree. Degree can always be traded for variables: every polynomial ODE can be rewritten with degree 2 by adding variables. Time is a separate cost; Bournez, Graça and Pouly (2017) measure it as the length of the trajectory.</p>
-
-      <h4>Where x lives, and why noise matters</h4>
-      <p>For a continuous, non-constant \(f\), nearby inputs must end at nearby but different points. So the equilibria cannot be isolated: they form a continuum, and something must be conserved to pick the right one. Here that is \(s_1\), held constant. It can also be hidden in a combination: with \(s(0) = (x, 0)\), the system \(\dot s_1 = (s_1 + s_2) - s_1^2,\ \dot s_2 = -(s_1 + s_2) + s_1^2\) keeps \(s_1 + s_2 = x\) and sends \(s_1 \to \sqrt x\), so input and output share one channel.</p>
-      <p>The price is robustness. A small error in the field makes the state drift along the continuum, and nothing pulls it back. In a circuit, \(x\) is a voltage held on a capacitor, and any leak shows up directly in the output. Isolated attractors, as in \(\operatorname{sign} x\), correct small errors; continuous outputs cannot.</p>
+      <p>The sidebar gives the number of variables and the degree of the polynomials. Any system can be rewritten with degree 2 by adding variables.</p>
 
       <h4>Sources</h4>
       <p>Shannon 1941 (the GPAC); Graça and Costa 2003; Bournez, Campagnolo, Graça and Hainry 2007; Bournez, Graça and Pouly, JACM 2017; Bournez and Pouly, "A universal ordinary differential equation", LMCS 2020.</p>
@@ -531,7 +522,7 @@ function afterVariant() {
   $('sys').innerHTML = `<div class="row">\\[\\left\\{\\begin{aligned}${v.tex.map(([l, r]) => l + ' &= ' + r).join('\\\\')}\\end{aligned}\\right.\\]</div>`
     + `<div class="row">\\(${v.initTex}\\)</div><div class="row">\\(${out}\\)</div>`;
   const d = v.domain || F.domain;
-  $('meta').innerHTML = `<b>${v.dim}</b> variables (smallest form ${v.minDim}) · degree <b>${v.deg}</b> · domain ${d.map(([a, b]) => `[${a}, ${b}]`).join(' ∪ ')}`
+  $('meta').innerHTML = `<b>${v.dim}</b> variables · degree <b>${v.deg}</b> · domain ${d.map(([a, b]) => `[${a}, ${b}]`).join(' ∪ ')}`
     + (st.mode === 'gen' ? ` · starts at t₀ = ${v.t0 || 0}` : '');
   buildVars();
   $('note').textContent = [v.note, F.note].filter(Boolean).join(' ');

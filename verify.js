@@ -70,6 +70,6 @@ for (const r of rows) console.log([r.f.padEnd(9), r.mode, String(r.dim).padStart
 console.log('\nconstant non-zero starts (allowed):\n' + nonzero.join('\n'));
 console.log(problems.length ? '\nPROBLEMS:\n' + problems.join('\n') : '\nall convention and dimension checks passed');
 
-const md = ['| function | mode | variant | dim | min dim | degree | max rel. error | end time |', '|---|---|---|---|---|---|---|---|',
-  ...rows.map(r => `| ${r.f} | ${r.mode} | ${r.name} | ${r.dim} | ${r.min} | ${r.deg} | ${fmt(r.err)} | ${r.T} |`)].join('\n');
+const md = ['| function | mode | variant | variables | degree | max rel. error | end time |', '|---|---|---|---|---|---|---|',
+  ...rows.map(r => `| ${r.f} | ${r.mode} | ${r.name} | ${r.dim} | ${r.deg} | ${fmt(r.err)} | ${r.T} |`)].join('\n');
 fs.writeFileSync(path.join(__dirname, 'TABLE.md'), md + '\n');
