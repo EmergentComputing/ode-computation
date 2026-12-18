@@ -14,7 +14,7 @@ The page is static: open `index.html`, or visit the GitHub Pages site. Formulas 
 ## Files
 
 - `index.html`: the simulator, including a "how it works" explanation.
-- `library.js`: the equations. Each function has its generation and limit variants: the field, initial condition, TeX, variable roles, size, and error bound. It also works as a Node module.
+- `library.js`: the equations. Each function has its generation and limit variants: the field, initial condition, TeX, variable roles and size. It also works as a Node module.
 - `verify.js`: simulates every system with RK4, checks the naming convention and dimensions, and writes `TABLE.md`. Run `node verify.js`.
 - `TABLE.md`: dimensions, degrees and errors of every system.
 
