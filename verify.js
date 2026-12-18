@@ -22,7 +22,7 @@ function samples(domain, n) {
   return out;
 }
 
-const rows = [], problems = [];
+const rows = [], problems = [], nonzero = [];
 for (const F of LIB.functions) {
   for (const v of [...F.gen, ...F.lim]) {
     const tag = F.id + ' / ' + v.kind + ' / ' + v.name;
@@ -33,6 +33,13 @@ for (const F of LIB.functions) {
     if (v.readout !== 1) problems.push(tag + ': readout is not s_2');
     if (v.kind === 'lim' && (s0[0] !== 0.7 || v.rhs(s0)[0] !== 0)) problems.push(tag + ': s_1 is not the constant input');
     if (v.kind === 'gen' && v.rhs(s0)[0] !== 1) problems.push(tag + ': s_1 is not time');
+    if (v.kind === 'lim') {
+      const s1 = v.init(-1.3);
+      for (let k = 1; k < v.dim; k++) {
+        if (s0[k] !== s1[k]) problems.push(tag + ': s_' + (k + 1) + '(0) depends on x');
+        else if (s0[k] !== 0) nonzero.push(tag + ': s_' + (k + 1) + '(0) = ' + (+s0[k].toPrecision(4)));
+      }
+    }
 
     const xs = samples(v.domain || F.domain, 7);
     let worst = 0, Tmax = 0;
@@ -60,6 +67,7 @@ for (const F of LIB.functions) {
 const fmt = e => e === null ? '' : (isNaN(e) ? 'NaN' : e.toExponential(1));
 for (const r of rows) console.log([r.f.padEnd(9), r.mode, String(r.dim).padStart(2), String(r.min).padStart(2), String(r.deg).padStart(2),
   fmt(r.err).padStart(8), String(r.T).padStart(6), r.name].join('  '));
+console.log('\nconstant non-zero starts (allowed):\n' + nonzero.join('\n'));
 console.log(problems.length ? '\nPROBLEMS:\n' + problems.join('\n') : '\nall convention and dimension checks passed');
 
 const md = ['| function | mode | variant | dim | min dim | degree | max rel. error | end time |', '|---|---|---|---|---|---|---|---|',

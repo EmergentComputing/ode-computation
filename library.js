@@ -3,8 +3,8 @@
 // Naming convention (both modes): s_1 is the input channel, s_2 is the output, s_3..s_k are internal.
 //   gen  (generation): s_1 = t (s_1' = 1, s_1(t0) = t0). The field does not depend on x.
 //                      Output y = s_2 read when s_1 = x, i.e. at time t = x.
-//   lim  (limit):      s_1 = x (s_1' = 0, s_1(0) = x). Every other s_k(0) is a polynomial in x
-//                      (usually a constant). Output y = lim_{t->inf} s_2(t).
+//   lim  (limit):      s_1 = x (s_1' = 0, s_1(0) = x). Every other channel starts at 0, except a few
+//                      variants that start at a fixed constant (noted). Output y = lim_{t->inf} s_2(t).
 //
 // Variant fields: name, kind, tex [[lhs, rhs]...], initTex, roles (one per variable), rhs(s) -> ds,
 //   init(x) -> s0, readout (always 1), dim, minDim (smallest form without the convention), deg,
@@ -38,33 +38,49 @@
 
 
   // ---------- generation -> limit (time compression) ----------
-  // Gen variables (t, y, internals). Limit variables: s_1 = x, s_2 = y, s_3 = clock c with c(0) = x - t0,
-  // [s_4 = internal time tau, only if the gen field uses t], then the gen internals.
-  // Every gen derivative is multiplied by c; since int_0^inf c dt = x - t0, tau runs from t0 to x.
+  // Every non-input channel starts at 0. Limit variables: s_1 = x, s_2 = output, s_3 = ramp rho
+  // (rho' = 1 - rho, rho = 1 - e^{-t}), [s_4 = tau - t0, only if the gen field uses t], then the gen
+  // internals shifted by their starting values (u = g - c, so u(0) = 0).
+  // Every gen derivative is multiplied by m = (x - t0)(1 - rho) = d tau/dt; since int_0^inf m dt = x - t0,
+  // the internal time tau runs from t0 to x and stops. The generated output y starts at y0 = f(t0), so the
+  // output channel is s_2 = y - y0 (1 - rho): it starts at 0 and ends at y(x) because 1 - rho fades.
   function clockify(g) {
     const t0 = g.t0 || 0, uT = !!g.usesT, shift = uT ? 2 : 1;
-    const ren = str => str.replace(/s_(\d+)/g, (_, k) => { k = +k; return 's_' + (k === 1 ? 4 : k === 2 ? 2 : k + shift); });
-    const mul = r => r === '1' ? 's_3' : 's_3\\,\\big(' + ren(r) + '\\big)';
-    const g0 = g.init();
-    const tex = [['\\dot s_1', '0'], ['\\dot s_2', mul(g.tex[1][1])], ['\\dot s_3', '-s_3']];
-    if (uT) tex.push(['\\dot s_4', 's_3']);
-    for (let i = 2; i < g.tex.length; i++) tex.push([ren(g.tex[i][0]), mul(g.tex[i][1])]);
-    const vals = ['x', String(g0[1]), t0 ? 'x - ' + t0 : 'x', ...(uT ? [String(t0)] : []), ...g0.slice(2).map(String)];
-    const roles = ['input x', 'output: ' + g.roles[1].replace(/^output:?\s*/, ''), 'clock: remaining time budget',
-      ...(uT ? ['internal time, runs from ' + t0 + ' to x'] : []), ...g.roles.slice(2)];
-    const v = {
+    const g0 = g.init(), y0 = g0[1], cs = g0.slice(2);
+    const num = c => String(+c.toPrecision(6));
+    const sub = str => str.replace(/s_(\d+)/g, (_, k) => {
+      k = +k;
+      if (k === 1) return t0 ? '(s_4 + ' + num(t0) + ')' : 's_4';
+      if (k === 2) return y0 ? '(s_2 + ' + (y0 === 1 ? '' : num(y0)) + (y0 === 1 ? '1 - s_3)' : '(1 - s_3))') : 's_2';
+      const c = cs[k - 3], kk = k + shift;
+      return c ? '(s_' + kk + ' + ' + num(c) + ')' : 's_' + kk;
+    });
+    const mT = t0 ? '(s_1 - ' + num(t0) + ')(1 - s_3)' : 's_1 (1 - s_3)';
+    const mul = r => mT + '\\,\\big(' + sub(r) + '\\big)';
+    const tex = [['\\dot s_1', '0'],
+      ['\\dot s_2', mul(g.tex[1][1]) + (y0 ? ' + ' + (y0 === 1 ? '' : num(y0)) + '(1 - s_3)' : '')],
+      ['\\dot s_3', '1 - s_3']];
+    if (uT) tex.push(['\\dot s_4', mT]);
+    for (let i = 2; i < g.tex.length; i++) tex.push([g.tex[i][0].replace(/s_(\d+)/, (_, k) => 's_' + (+k + shift)), mul(g.tex[i][1])]);
+    const dim = 3 + (uT ? 1 : 0) + cs.length;
+    const roles = ['input x', 'output: ' + g.roles[1].replace(/^output:?\s*/, '') + (y0 ? ' (minus a fading ' + num(y0) + ')' : ''),
+      'ramp 1 - e^{-t}: elapsed fraction of the clock',
+      ...(uT ? ['internal time minus ' + num(t0) + ', runs to x - ' + num(t0)] : []),
+      ...g.roles.slice(2).map((r, i) => cs[i] ? r + ' minus ' + num(cs[i]) : r)];
+    return {
       name: 'clock (from generation)', kind: 'lim', tex, roles,
-      initTex: 's(0) = (' + vals.join(',\\ ') + ')',
+      initTex: 's(0) = (' + ['x', ...Array(dim - 1).fill('0')].join(',\\ ') + ')',
       rhs: s => {
-        const c = s[2], gs = [uT ? s[3] : t0, s[1], ...s.slice(uT ? 4 : 3)], d = g.rhs(gs);
-        return [0, c * d[1], -c, ...(uT ? [c] : []), ...d.slice(2).map(z => c * z)];
+        const x = s[0], r = s[2], m = (x - t0) * (1 - r);
+        const gs = [uT ? t0 + s[3] : t0, s[1] + y0 * (1 - r), ...s.slice(uT ? 4 : 3).map((u, i) => u + cs[i])];
+        const d = g.rhs(gs);
+        return [0, m * d[1] + y0 * (1 - r), 1 - r, ...(uT ? [m] : []), ...d.slice(2).map(z => m * z)];
       },
-      init: x => [x, g0[1], x - t0, ...(uT ? [t0] : []), ...g0.slice(2)],
-      readout: 1, dim: g.dim + 1 + (uT ? 1 : 0), minDim: g.dim + (uT ? 1 : 0), deg: g.deg + 1,
+      init: x => [x, ...Array(dim - 1).fill(0)],
+      readout: 1, dim, minDim: dim - 1, deg: g.deg + 2,
       T: x => 25 + Math.log(1 + Math.abs(x - t0)), dt: 0.01, domain: g.domain,
-      note: 'Any generation system becomes a limit system: the clock s_3 starts with a time budget x - t0 and spends it exponentially fast, so the generation runs to exactly t = x and stops.',
+      note: 'Any generation system becomes a limit system that starts at 0. The ramp s_3 measures elapsed time; the field is multiplied by (x - t0)(1 - s_3), whose integral is x - t0, so the generation runs to exactly t = x and stops. The generation\'s starting value is subtracted from the output and fades in as the ramp completes.',
     };
-    return v;
   }
 
   // helper for generation variants: prepend s_1 = t
@@ -146,10 +162,10 @@
     const g = gen({ name: 'quadratic decay from t0 = 1', t0: 1, tex: [['\\dot s_2', '-s_2^2']], roles: ['output: 1/t'], init0: [1],
       rhs: s => [-s[1] * s[1]], minDim: 1, deg: 2, domain: [[0.1, 4]],
       note: 'Starts at t0 = 1 because 1/t is singular at 0. One branch only (x > 0).' });
-    const logi = lim({ name: 'logistic (continuous Newton)', tex: [['\\dot s_2', 's_2\\,(1 - s_1 s_2)']], roles: ['output'],
-      initTex: 's(0) = (x,\\ x)', rhs: s => [s[1] * (1 - s[0] * s[1])], init: x => [x, x], dim: 2, minDim: 2, deg: 3,
+    const mix = lim({ name: 'Newton + gradient', tex: [['\\dot s_2', '(s_1 + s_2)(1 - s_1 s_2)']], roles: ['output'],
+      initTex: 's(0) = (x,\\ 0)', rhs: s => [(s[0] + s[1]) * (1 - s[0] * s[1])], init: x => [x, 0], dim: 2, minDim: 2, deg: 3,
       T: x => 25 + 2 * Math.log(1 + 1 / Math.abs(x)),
-      note: 'Rate 1 for every x. Starting at s_2 = x puts it on the right side of the unstable s_2 = 0. Euler with step 1 is Newton: s <- s(2 - x s).' });
+      note: 'The sum of the gradient flow x(1 - x s) and the Newton flow s(1 - x s). At s_2 = 0 the velocity is x, so it leaves 0 towards the right sign; at 1/x the rate is x^2 + 1 >= 1. The other equilibrium, -x, lies on the far side of 0 and is never reached.' });
     const grad = lim({ name: 'gradient flow', tex: [['\\dot s_2', 's_1\\,(1 - s_1 s_2)']], roles: ['output'],
       initTex: 's(0) = (x,\\ 0)', rhs: s => [s[0] * (1 - s[0] * s[1])], init: x => [x, 0], dim: 2, minDim: 2, deg: 3,
       T: x => 25 / (x * x), note: 'Descent on (1 - x s)^2 / 2. Both signs, rate x^2.' });
@@ -157,7 +173,7 @@
       initTex: 's(0) = (x,\\ 0)', rhs: s => [1 - s[0] * s[1]], init: x => [x, 0], dim: 2, minDim: 2, deg: 2,
       T: x => 25 / x, domain: [[0.1, 4]], note: 'Rate x: slow near 0, unstable for x < 0.' });
     add({ id: 'inv', name: 'reciprocal', texF: '\\frac{1}{x}', f: x => 1 / x, domain: [[-4, -0.1], [0.1, 4]],
-      gen: [g], lim: [logi, grad, lin, clockify(g)], note: 'No mode reaches x = 0: there is no finite value there.' });
+      gen: [g], lim: [mix, grad, lin, clockify(g)], note: 'No mode reaches x = 0: there is no finite value there.' });
   }
 
   // sqrt(x)
@@ -168,14 +184,14 @@
     const quad = lim({ name: 'quadratic (Newton x 2s)', tex: [['\\dot s_2', 's_1 - s_2^2']], roles: ['output'],
       initTex: 's(0) = (x,\\ 0)', rhs: s => [s[0] - s[1] * s[1]], init: x => [x, 0], dim: 2, minDim: 2, deg: 2,
       T: x => Math.min(400, 5 + 15 / Math.sqrt(x)), note: 's_2(t) = sqrt(x) tanh(sqrt(x) t). Rate 2 sqrt(x).' });
-    const newt = lim({ name: 'Newton + inner reciprocal', tex: [['\\dot s_2', '-(s_2^2 - s_1)\\, s_3'], ['\\dot s_3', 'k\\, s_3\\,(1 - 2 s_2 s_3)']],
-      roles: ['output', 'inner solver: tracks 1/(2 s_2)'], initTex: 's(0) = (x,\\ 1,\\ \\tfrac12),\\ k = 10',
-      rhs: s => [-(s[1] * s[1] - s[0]) * s[2], 10 * s[2] * (1 - 2 * s[1] * s[2])], init: x => [x, 1, 0.5], dim: 3, minDim: 3, deg: 3,
+    const newt = lim({ name: 'Newton + inner reciprocal', tex: [['\\dot s_2', '-(s_2^2 - s_1)\\, s_3'], ['\\dot s_3', 'k\\,(1 - 2 s_2 s_3)']],
+      roles: ['output', 'inner solver: tracks 1/(2 s_2)'], initTex: 's(0) = (x,\\ 0,\\ 0),\\ k = 10',
+      rhs: s => [-(s[1] * s[1] - s[0]) * s[2], 10 * (1 - 2 * s[1] * s[2])], init: x => [x, 0, 0], dim: 3, minDim: 3, deg: 3,
       T: () => 30, dt: 0.005,
-      note: 's_3 is a fast logistic solver for 1/(2 s_2), so s_2 follows the Newton flow s\' = -(s^2 - x)/(2s): rate about 1 for every x.' });
+      note: 's_3 relaxes linearly and fast (k = 10) towards 1/(2 s_2), so s_2 follows the Newton flow s\' = -(s^2 - x)/(2s): rate about 1 except very near x = 0. A linear inner solver can start at 0; a logistic one could not.' });
     const grad = lim({ name: 'gradient (Newton x 2s^2)', tex: [['\\dot s_2', 's_2\\,(s_1 - s_2^2)']], roles: ['output'],
       initTex: 's(0) = (x,\\ 1)', rhs: s => [s[1] * (s[0] - s[1] * s[1])], init: x => [x, 1], dim: 2, minDim: 2, deg: 3,
-      T: x => Math.min(2000, 5 + 15 / x), note: 'Descent on (s^2 - x)^2 / 4. Rate 2x.' });
+      T: x => Math.min(2000, 5 + 15 / x), note: 'Descent on (s^2 - x)^2 / 4. Rate 2x. Starts at s_2 = 1: 0 is an equilibrium of this field, so a zero start would never move.' });
     add({ id: 'sqrt', name: 'square root', texF: '\\sqrt{x}', f: Math.sqrt, domain: [[0, 4]], gen: [g],
       lim: [newt, quad, grad, clockify(g)],
       note: 'Newton, quadratic and gradient trace the same trajectory at different clock speeds.' });
@@ -185,9 +201,9 @@
   {
     const g = gen({ name: 'video system', tex: [['\\dot s_2', '\\tfrac12 s_3'], ['\\dot s_3', '-\\tfrac12 s_3^3']],
       roles: ['output: sqrt(1+t)', '1/sqrt(1+t)'], init0: [1, 1], rhs: s => [0.5 * s[2], -0.5 * s[2] ** 3], minDim: 2, deg: 3 });
-    const l = lim({ name: 'video system', tex: [['\\dot s_2', '1 + s_1 - s_2^2']], roles: ['output'], initTex: 's(0) = (x,\\ x)',
-      rhs: s => [1 + s[0] - s[1] * s[1]], init: x => [x, x], dim: 2, minDim: 2, deg: 2, T: () => 25,
-      note: 'Needs s_2(0) > -sqrt(1+x).' });
+    const l = lim({ name: 'video system', tex: [['\\dot s_2', '1 + s_1 - s_2^2']], roles: ['output'], initTex: 's(0) = (x,\\ 0)',
+      rhs: s => [1 + s[0] - s[1] * s[1]], init: x => [x, 0], dim: 2, minDim: 2, deg: 2, T: () => 25,
+      note: 'From 0 it converges for every x > -1, since 0 lies above the unstable root -sqrt(1+x).' });
     add({ id: 'sqrt1p', name: 'square root of 1+x', texF: '\\sqrt{1+x}', f: x => Math.sqrt(1 + x), domain: [[-0.5, 8]], gen: [g],
       lim: [l, clockify(g)] });
   }
@@ -196,11 +212,11 @@
   {
     const g = gen({ name: 'integral of 1/t from t0 = 1', t0: 1, tex: [['\\dot s_2', 's_3'], ['\\dot s_3', '-s_3^2']],
       roles: ['output: ln t', '1/t'], init0: [0, 1], rhs: s => [s[2], -s[2] * s[2]], minDim: 2, deg: 2 });
-    const l = lim({ name: 'Newton on e^y = x', tex: [['\\dot s_2', 's_1 s_3 - 1'], ['\\dot s_3', 's_3\\,(1 - s_1 s_3)']],
-      roles: ['output', 'e^{-s_2}, carried exactly'], initTex: 's(0) = (x,\\ 0,\\ 1)',
-      rhs: s => [s[0] * s[2] - 1, s[2] * (1 - s[0] * s[2])], init: x => [x, 0, 1], dim: 3, minDim: 3, deg: 3,
+    const l = lim({ name: 'Newton on e^y = x', tex: [['\\dot s_2', 's_1 (s_3 + 1) - 1'], ['\\dot s_3', '(s_3 + 1)\\,\\big(1 - s_1 (s_3 + 1)\\big)']],
+      roles: ['output', 'e^{-s_2} - 1, carried exactly'], initTex: 's(0) = (x,\\ 0,\\ 0)',
+      rhs: s => { const w = s[2] + 1; return [s[0] * w - 1, w * (1 - s[0] * w)]; }, init: x => [x, 0, 0], dim: 3, minDim: 3, deg: 3,
       T: x => 30 + 2 * Math.abs(Math.log(x)),
-      note: 'Newton flow y\' = x e^{-y} - 1 with s_3 = e^{-y} carried along (s_3(0) = e^0). The residual e^y - x decays like e^{-t}.' });
+      note: 'Newton flow y\' = x e^{-y} - 1, with s_3 = e^{-y} - 1 carried along (shifted by 1 so it starts at 0). The residual e^y - x decays like e^{-t}.' });
     add({ id: 'ln', name: 'natural logarithm', texF: '\\ln x', f: Math.log, domain: [[0.05, 10]], gen: [g], lim: [l, clockify(g)] });
   }
 
@@ -221,10 +237,10 @@
     const g = gen({ name: 'inverse-function ODE', tex: [['\\dot s_2', 's_3 s_4'], ['\\dot s_3', '-s_3^2 s_4'], ['\\dot s_4', '-s_3 s_4^3']],
       roles: ['output: W(t)', 'e^{-W}', '1/(1+W)'], init0: [0, 1, 1],
       rhs: s => [s[2] * s[3], -s[2] * s[2] * s[3], -s[2] * s[3] ** 3], minDim: 3, deg: 4 });
-    const l = lim({ name: 'Newton x (1+y)', tex: [['\\dot s_2', 's_1 s_3 - s_2'], ['\\dot s_3', '-s_3\\,(s_1 s_3 - s_2)']],
-      roles: ['output', 'e^{-s_2}, carried exactly'], initTex: 's(0) = (x,\\ 0,\\ 1)',
-      rhs: s => { const d = s[0] * s[2] - s[1]; return [d, -s[2] * d]; }, init: x => [x, 0, 1], dim: 3, minDim: 3, deg: 3, T: () => 40,
-      note: 'Equilibrium s_2 = x e^{-s_2}, i.e. s_2 e^{s_2} = x. Rate 1 + s_2.' });
+    const l = lim({ name: 'Newton x (1+y)', tex: [['\\dot s_2', 's_1 (s_3 + 1) - s_2'], ['\\dot s_3', '-(s_3 + 1)\\,\\big(s_1 (s_3 + 1) - s_2\\big)']],
+      roles: ['output', 'e^{-s_2} - 1, carried exactly'], initTex: 's(0) = (x,\\ 0,\\ 0)',
+      rhs: s => { const w = s[2] + 1, d = s[0] * w - s[1]; return [d, -w * d]; }, init: x => [x, 0, 0], dim: 3, minDim: 3, deg: 3, T: () => 40,
+      note: 'Equilibrium s_2 = x e^{-s_2}, i.e. s_2 e^{s_2} = x. Rate 1 + s_2. s_3 = e^{-s_2} - 1 is shifted by 1 so it starts at 0.' });
     add({ id: 'lambertw', name: 'Lambert W', texF: 'W(x):\\ W e^{W} = x', f: lambertW, domain: [[-0.3, 6]], gen: [g], lim: [l, clockify(g)] });
   }
 
@@ -240,10 +256,11 @@
 
   // sign
   {
-    const l = lim({ name: 'bistable', tex: [['\\dot s_2', 's_2 - s_2^3']], roles: ['output'], initTex: 's(0) = (x,\\ x)',
-      rhs: s => [s[1] - s[1] ** 3], init: x => [x, x], dim: 2, minDim: 1, deg: 3,
+    const l = lim({ name: 'bistable with a fading kick', tex: [['\\dot s_2', 's_2 - s_2^3 + s_1 (1 - s_3)'], ['\\dot s_3', '1 - s_3']],
+      roles: ['output', 'ramp 1 - e^{-t}: the kick s_1 (1 - s_3) fades'], initTex: 's(0) = (x,\\ 0,\\ 0)',
+      rhs: s => [s[1] - s[1] ** 3 + s[0] * (1 - s[2]), 1 - s[2]], init: x => [x, 0, 0], dim: 3, minDim: 1, deg: 3,
       T: x => Math.min(60, 20 + Math.log(1 / Math.abs(x))),
-      note: 'Two attractors, two basins. s_1 is not used by the field: the input lives in the starting point of s_2. Time grows like log(1/|x|) near 0.' });
+      note: 'Two attractors, +1 and -1. The input enters as a kick x e^{-t} that fades: it pushes s_2 off 0 towards the sign of x, and since the velocity at s_2 = 0 always has the sign of x, s_2 never crosses back. Time grows like log(1/|x|) near 0. The smallest form (1 variable, s(0) = x) needs the output to start at x.' });
     add({ id: 'sign', name: 'sign', texF: '\\operatorname{sign} x', f: Math.sign, domain: [[-1, 1]], gen: [], lim: [l],
       noGen: 'Not continuous, so not analytic.' });
   }
@@ -251,13 +268,13 @@
   // Gamma
   {
     const l = lim({ name: 'integral, split at tau = 1',
-      tex: [['\\dot s_2', 's_4 + s_6'], ['\\dot s_3', '-s_3^2'], ['\\dot s_4', 's_4\\,\\big((s_1 - 1) s_3 - 1\\big)'], ['\\dot s_5', '-s_5'],
-        ['\\dot s_6', 's_6\\,(s_5 - s_1)']],
-      roles: ['output: accumulated integral', '1/tau, tau = 1 + t', 'tau^{x-1} e^{-tau}', 'e^{-t}', 'e^{-xt - e^{-t}}'],
-      initTex: 's(0) = (x,\\ 0,\\ 1,\\ e^{-1},\\ 1,\\ e^{-1})',
-      rhs: s => { const [x, , r, q, E, h] = s; return [q + h, -r * r, q * ((x - 1) * r - 1), -E, h * (E - x)]; },
-      init: x => [x, 0, 1, E1, 1, E1], dim: 6, minDim: 6, deg: 3, T: x => 10 + 40 / Math.min(x, 1), dt: 0.02,
-      note: 's_4 covers tau in [1, inf) with tau = 1 + t; s_6 covers (0, 1] with tau = e^{-t}. Both decay, so nothing is stiff.' });
+      tex: [['\\dot s_2', 's_4 + s_6'], ['\\dot s_3', '(1 - s_3)^2'], ['\\dot s_4', 's_4\\,\\big((s_1 - 1)(1 - s_3) - 1\\big)'], ['\\dot s_5', '1 - s_5'],
+        ['\\dot s_6', 's_6\\,(1 - s_5 - s_1)']],
+      roles: ['output: accumulated integral', 't/(1+t) = 1 - 1/tau', 'tau^{x-1} e^{-tau}', '1 - e^{-t}', 'e^{-xt - e^{-t}}'],
+      initTex: 's(0) = (x,\\ 0,\\ 0,\\ e^{-1},\\ 0,\\ e^{-1})',
+      rhs: s => { const [x, , r, q, E, h] = s; return [q + h, (1 - r) ** 2, q * ((x - 1) * (1 - r) - 1), 1 - E, h * (1 - E - x)]; },
+      init: x => [x, 0, 0, E1, 0, E1], dim: 6, minDim: 6, deg: 3, T: x => 10 + 40 / Math.min(x, 1), dt: 0.02,
+      note: 's_4 covers tau in [1, inf) with tau = 1 + t; s_6 covers (0, 1] with tau = e^{-t}. Both decay, so nothing is stiff. s_4 and s_6 start at the integrand value e^{-1}: shifting them to 0 would put e^{-1} constants all over the field.' });
     add({ id: 'gamma', name: 'Gamma', texF: '\\Gamma(x)', f: gamma, domain: [[0.3, 5]], gen: [], lim: [l],
       noGen: 'Hoelder (1887): Gamma satisfies no algebraic differential equation, so no finite polynomial ODE generates it.' });
   }
