@@ -111,20 +111,17 @@
       <p>\(s_1\) is the input, \(s_2\) is the output, and \(s_3, \dots, s_k\) are helpers. The sidebar says what each one holds. Tick a variable to plot it.</p>
 
       <h4>Generation: the input is time</h4>
-      <p>\(s_1 = t\), since \(\dot s_1 = 1\). The system always starts from the same values and never sees \(x\). You run it and read \(s_2\) when \(t = x\), so the path of \(s_2\) over time is the graph of \(f\).</p>
-      <p>The output has to start at \(f(t_0)\), so it cannot start at 0 in general: \(e^x\) is never 0.</p>
-      <p>Only functions that satisfy a polynomial differential equation can be generated. These are smooth (analytic), which rules out \(|x|\) and \(\operatorname{sign} x\). \(\Gamma\) is smooth but is ruled out too (Hölder, 1887).</p>
+      <p>To compute \(f(x)\), let the system run until time \(t = x\) and read \(s_2\). As time passes, the system produces the values of \(f\) one after another.</p>
+      <p>This mode is less powerful. Only functions that satisfy a polynomial differential equation can be generated. They are smooth (analytic), which rules out \(|x|\) and \(\operatorname{sign} x\). \(\Gamma\) is smooth but is ruled out too (Hölder, 1887).</p>
 
       <h4>Limit: the input is the starting state</h4>
-      <p>\(s_1 = x\) and stays constant. All other variables start at 0, except in three cases that the sidebar notes. The equations depend on \(s_1\), so the point where \(s_2\) comes to rest moves with \(x\). The output is that resting point, \(y = \lim_{t\to\infty} s_2(t)\).</p>
-      <p>If the error shrinks like \(e^{-\lambda t}\), getting within \(\varepsilon\) takes about \(\ln(1/\varepsilon)/\lambda\). This is the "rate" in the notes.</p>
+      <p>The input goes into the starting state: \(s_1(0) = x\). As time grows, \(s_2(t)\) approaches \(f(x)\):</p>
+      <p>\[\lim_{t \to \infty} s_2(t) = f(x)\]</p>
       <p>Every computable function on a closed interval can be computed this way, \(\Gamma\) included (Graça and Costa 2003; Bournez, Campagnolo, Graça and Hainry 2007).</p>
 
-      <h4>Turning a generation system into a limit system</h4>
-      <p>This is the variant "generation, run until \(t = x\)". Add \(s_3\) with \(\dot s_3 = 1 - s_3\), starting at 0, so \(s_3 = 1 - e^{-t}\). Multiply the generation system's equations by \((x - t_0)(1 - s_3)\). Over all time this factor adds up to \(x - t_0\), so the generation system advances from \(t_0\) to \(x\) and stops, and \(s_2\) keeps \(f(x)\). The helpers are shifted so they start at 0. It costs one or two variables and two degrees.</p>
-
       <h4>Solvers as flows</h4>
-      <p>An iterative solver \(s \leftarrow s + h\,F(s)\) with a small step \(h\) becomes the flow \(\dot s = F(s)\), and its fixed points become resting points. Multiplying \(F\) by a positive function changes the speed but not the path. For \(\sqrt x\), Newton's method is \(\dot s = -(s^2 - x)/(2s)\). Multiplying by \(2s\) gives \(\dot s = x - s^2\), and multiplying by \(2s^2\) gives gradient descent.</p>
+      <p>Some functions are easier to define by an equation than by a formula: \(\sqrt x\) is the positive \(y\) with \(y^2 = x\). A flow can solve the equation for you. Pick a field that is zero exactly at the solution and points towards it, then let the system run. It settles on the solution, so the equation becomes a value. For \(\sqrt x\), \(\dot s = x - s^2\) does this.</p>
+      <p>You can also build a known solver into the system. Newton's method becomes the flow \(\dot s = -(s^2 - x)/(2s)\), and the Newton variant of \(\sqrt x\) runs it with a helper that tracks \(1/(2s)\).</p>
 
       <h4>The views</h4>
       <ul>
